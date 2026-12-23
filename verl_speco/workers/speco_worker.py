@@ -783,7 +783,42 @@ class SpecoWorker(Worker):
         from verl_speco.backends.factory import build_trainer_backend
         from verl_speco.trainer.base_trainer import DrafterBaseTrainer
 
-        if self._use_replica_local_idle_training():
+        drafter_engine = str(
+            self.config.rollout.drafter.training.get("engine", "fsdp") or "fsdp"
+        ).strip().lower()
+
+        if drafter_engine == "megatron":
+            from verl_speco.integration.megatron_drafter_config import build_megatron_drafter_config
+            from verl_speco.trainer.megatron_drafter_trainer import MegatronDrafterTrainer
+
+            if self._use_replica_local_idle_training():
+                raise NotImplementedError(
+                    "MCore does not support idle yet."
+                )
+            trainer_backend = build_trainer_backend(self.config, self.config.model)
+            bundle = build_megatron_drafter_config(
+                self.config,
+                training_group_world_size=self.training_group_world_size
+            )
+            self.trainer = MegatronDrafterTrainer(
+                config=self.config,
+                world_size=self.training_group_world_size,
+                rollout_dp_rank=self.replica_rank,
+                megatron_model_config=bundle.model,
+                megatron_engine_config=bundle.engine,
+                megatron_optimizer_config=bundle.optimizer,
+                megatron_checkpoint_config=bundle.checkpoint,
+                training_process_group=self.training_process_group,
+                data_parallel_process_group=self.dp_process_group,
+                training_device_mesh=self.training_device_mesh,
+                backend=trainer_backend,
+            )
+            print(f"[SPECO TRAINER CLASS] trainer={self.trainer}")
+        elif drafter_engine != "fsdp":
+            raise ValueError(
+                f"Unsupported drafter training engine: {drafter_engine!r}"
+            )
+        elif self._use_replica_local_idle_training():
             trainer_config = self._replica_local_idle_trainer_config()
             trainer_backend = build_trainer_backend(
                 trainer_config, trainer_config.model
@@ -803,8 +838,6 @@ class SpecoWorker(Worker):
                 config=trainer_config,
                 world_size=self.training_group_world_size,
                 rollout_dp_rank=self.replica_rank,
-                # The local writer uses its own process group. The worker-wide
-                # mesh can include replicas that are still serving rollout.
                 training_device_mesh=None,
                 training_process_group=self.training_process_group,
                 data_parallel_process_group=None,
@@ -817,16 +850,19 @@ class SpecoWorker(Worker):
                 "on",
             }:
                 self.trainer._log_training_memory("replica_local_initialized")
-            return
-
-        trainer_backend = build_trainer_backend(self.config, self.config.model)
-        self.trainer = DrafterBaseTrainer(
-            config=self.config,
-            world_size=self.training_group_world_size,
-            rollout_dp_rank=self.replica_rank,
-            training_device_mesh=self.training_device_mesh,
-            backend=trainer_backend,
-        )
+        else:
+            trainer_backend = build_trainer_backend(self.config, self.config.model)
+            trainer_config = self._replica_local_idle_trainer_config()
+            self.trainer = DrafterBaseTrainer(
+                config=trainer_config,
+                world_size=self.training_group_world_size,
+                rollout_dp_rank=self.replica_rank,
+                training_device_mesh=None,
+                training_process_group=self.training_process_group,
+                data_parallel_process_group=None,
+                backend=trainer_backend
+            )
+            print(f"[SPECO TRAINER CLASS] trainer={self.trainer}")
 
     def _store_rollout_sample(
         self,
