@@ -1,4 +1,4 @@
-# Verl-Speco installation guide
+# verl-SpeCo with new backend installation guide
 
 **IMPORTANT: It is critical to use CANN==9.1.0**
 
@@ -19,20 +19,28 @@
     ```
 
 1. Download the necessary repositories:
+    - Verl
     ```bash
-
-    <!-- Verl -->
     git clone --depth 1 --branch release/v0.9.0 https://github.com/verl-project/verl.git
-    <!-- vLLM -->
+    ```
+    - vLLM
+    ```bash
     git clone --depth 1 --branch v0.27.1 https://github.com/vllm-project/vllm.git
-    <!-- vLLM-Ascend -->
+    ```
+    - vLLM-Ascend
+    ```bash
     git clone --depth 1 --branch v0.27.1rc1 https://gitcode.com/gh_mirrors/v1/vllm-ascend.git
-    
-    <!-- Megatron-LM -->
-    git clone --depth 1 --branch core_r0.16.0 https://github.com/NVIDIA/Megatron-LM.git
-    <!-- MindSpeed -->
-    git clone -b core_r0.16.0 https://gitcode.com/Ascend/MindSpeed.git
-    <!-- Megatron-Bridge -->
+    ```
+    - Megatron-LM
+    ```bash
+    git clone --depth 1 --branch core_r0.16.2 https://github.com/NVIDIA/Megatron-LM.git
+    ```
+    - MindSpeed
+    ```bash
+    git clone -b core_r0.16.2 https://gitcode.com/Ascend/MindSpeed.git
+    ```
+    - Megatron-Bridge
+    ```bash
     git clone https://github.com/NVIDIA-NeMo/Megatron-Bridge.git
     cd Megatron-Bridge
     git checkout de93536e9028ecf1e4dc28603dc80f336dcdfe59
@@ -43,7 +51,7 @@
     ```
     ROOT_DIR/
         ├── Verl/
-        ├── Verl-Speco/
+        ├── verl-SpeCo/
         ├── vllm/
         ├── vllm-ascend/
         ├── Megatron-Bridge/
@@ -54,7 +62,7 @@
 1. Installation of requirements:
 Run the environment requirements installation by the follow script:
 ```bash
-bash Verl-Speco/tools/setup_env.sh
+bash verl-SpeCo/tools/setup_env.sh
 ```
 
 ## Selfcheck
@@ -83,5 +91,5 @@ debugpy                                 1.8.0
 
 1. Run baseline
 ```bash
-bash Verl-Speco/examples/run_qwen3-4b_local_dspark_fsdp.sh
+bash verl-SpeCo/examples/run_qwen3-4b_local_dspark_fsdp.sh
 ```

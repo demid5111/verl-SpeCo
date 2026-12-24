@@ -813,7 +813,6 @@ class SpecoWorker(Worker):
                 training_device_mesh=self.training_device_mesh,
                 backend=trainer_backend,
             )
-            print(f"[SPECO TRAINER CLASS] trainer={self.trainer}")
         elif drafter_engine != "fsdp":
             raise ValueError(
                 f"Unsupported drafter training engine: {drafter_engine!r}"
@@ -862,7 +861,6 @@ class SpecoWorker(Worker):
                 data_parallel_process_group=None,
                 backend=trainer_backend
             )
-            print(f"[SPECO TRAINER CLASS] trainer={self.trainer}")
 
     def _store_rollout_sample(
         self,

@@ -13,7 +13,7 @@ _DSPARK_ARCHITECTURE = "Qwen3DSparkModel"
 
 if not hasattr(_auto_bridge, "SUPPORTED_HF_ARCHITECTURES"):
     raise RuntimeError(
-        "Unsupported Megatron-Bridgee AutoBridge architecture API"
+        "Unsupported Megatron-Bridge AutoBridge architecture API"
     )
 if _DSPARK_ARCHITECTURE not in _auto_bridge.SUPPORTED_HF_ARCHITECTURES:
     _auto_bridge.SUPPORTED_HF_ARCHITECTURES += (

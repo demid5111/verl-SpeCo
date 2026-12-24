@@ -166,16 +166,6 @@ class MCoreDFlashAttention(nn.Module):
                 dense_attention_mask, dtype=q.dtype
             ).masked_fill(~dense_attention_mask, float("-inf"))
 
-        print(
-            "[DSPARK QKV]",
-            tuple(q.shape),
-            tuple(k.shape),
-            tuple(v.shape),
-            None if dense_attention_mask is None
-            else tuple(dense_attention_mask.shape),
-            flush=True
-        )
-
         attn = F.scaled_dot_product_attention(
             q,
             k.contiguous(),

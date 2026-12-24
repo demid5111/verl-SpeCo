@@ -150,7 +150,7 @@ def _validate_worker_topology(
 
     return world_size
 
-def _valdate_dspark_training_contract(
+def _validate_dspark_training_contract(
     hf_config:DSparkConfig,
     training_cfg
 ):
@@ -394,7 +394,7 @@ def build_megatron_drafter_config(
             "Megatron-Bridge path is used."
         )
 
-    _valdate_dspark_training_contract(
+    _validate_dspark_training_contract(
         model_config.hf_config,
         training_cfg
     )

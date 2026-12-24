@@ -22,7 +22,7 @@ ${PIP} torchvision==0.25.0 torchaudio==2.10.0
 ${PIP} triton==3.5.0
 ${PIP} triton-ascend==3.2.2 --extra-index-url https://mirrors.huaweicloud.com/repository/pypi --trusted-host mirrors.huaweicloud.com
 ${PIP} attrs==24.2.0 --index-url https://mirrors.huaweicloud.com/repository/pypi/simple/
-${PIP} pyyaml "numpy<2.0.0"
+${PIP} pyyaml
 
 # ----------------------------------------------- Verl
 
@@ -37,13 +37,13 @@ cd ..
 
 echo "Verl has been installed successfully!"
 
-# ----------------------------------------------- Verl-Speco
+# ----------------------------------------------- verl-SpeCo
 
-echo "Installing Verl-Speco"
+echo "Installing verl-SpeCo"
 
-cd ${ROOT_DIR}/Verl-Speco
+cd ${ROOT_DIR}/verl-SpeCo
 python -m pip install -e .
-echo "Verl-Speco has been installed successfully!"
+echo "verl-SpeCo has been installed successfully!"
 cd ..
 
 # ----------------------------------------------- Megatron-LM/Mindspeed/Megatron-Bridge
@@ -60,7 +60,7 @@ cd ..
 
 cd ${ROOT_DIR}/Megatron-Bridge
 pip install -e . --no-deps
-python -c "import mbridge,os;print(os.path.dirname(mbrodge.__file__))"
+python -c "import mbridge,os;print(os.path.dirname(mbridge.__file__))"
 ${PIP} "nvidia-modelopt[torch]>=0.37.0" flash-linear-attention==0.5.0 qwen_vl_utils viztracer mathruler
 cd ..
 
@@ -70,10 +70,10 @@ echo "Megatron-LM, MinSpeed and Megatron-Bridge have been installed successfully
 
 echo "Patching Megatron-Bridge"
 
-export PYTHONPATH=/mnt/shared/f84370866/Verl-speco/Megatron-Bridge/src:${PYTHONPATH}
-export MEGATRON_BRIDGE_ROOT="${ROOT_DIR}/Megatron-Bridge/"
+export PYTHONPATH=${ROOT_DIR}/Megatron-Bridge/src: ${PYTHONPATH}
+export MEGATRON_BRIDGE_ROOT=${ROOT_DIR}/Megatron-Bridge/
 cd ${ROOT_DIR}/Megatron-Bridge/src/
-python ${ROOT_DIR}/Verl-Speco/patch/megatron_bridge_patch.py
+python ${ROOT_DIR}/verl-SpeCo/patch/megatron_bridge_patch.py
 cd ..
 
 echo "Megatron-Bridge has been patched successfully!"

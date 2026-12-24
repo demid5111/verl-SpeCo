@@ -5,7 +5,7 @@ from pathlib import Path
 
 """Prepare a Megatron-only *view* a native DSpark checkpoint.
 
-The original checkpoint is used unchanged by vLLM. Megatron recieves a
+The original checkpoint is used unchanged by vLLM. Megatron receives a
 separate config.json with model_type="dspark" and symlinks to the same files.
 
 Create the view before Ray workers start: never rewrite the source in place.
@@ -15,7 +15,7 @@ class DSparkCheckpointViewError(ValueError):
     """Indicate an invalid or unsafe DSpark checkpoint configuration.
 
     Raise this error when the source checkpoint or destination directory
-    does not meet the requirements for creating a vLLM-compatible
+    does not meet the requirements for creating a Megatron-compatible
     checkpoint view.
     """
 
@@ -65,7 +65,7 @@ def _load_and_validate_config(
         ),
         (
             config.get("target_hidden_size") is not None,
-            "DSpark config.json must explicity set target_hidden_size"
+            "DSpark config.json must explicitly set target_hidden_size"
         )
     ):
         if not valid:
@@ -76,7 +76,7 @@ def _load_and_validate_config(
 def create_megatron_dspark_view(source: str | Path, destination: str| Path) -> Path:
     """Create a megatron-compatible view of a canonical DSpark checkpoint.
 
-    Generate a spearate configuration with model_type='qwen3' ad symling all
+    Generate a separate configuration with model_type='dspark' as symlink all
     remaining checkpoint files without copying weights of modifying the source.
     
     Args:
@@ -85,7 +85,7 @@ def create_megatron_dspark_view(source: str | Path, destination: str| Path) -> P
             Megatron checkpoint view, accessible to all rollout workers.
     
     Returns:
-        Path: Patho to the created Megatron-compatible checkpoint view
+        Path: Path to the created Megatron-compatible checkpoint view
 
     Raises:
         DSparkCheckpointViewError: If the checkpoint configuration if invalid,
@@ -133,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
             Defaults to None.
     
     Returns:
-        int: Exit status code, with 0 indicating successfull completion.
+        int: Exit status code, with 0 indicating successful completion.
     
     Raises:
         DSparkCheckpointViewError: If checkpoint validation or view creation fails.
@@ -141,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True, help="Canonical DSpark checkpoint directory")
-    parser.add_argument("--destination", required=True, help="Empty temporary directory for the vLLM view")
+    parser.add_argument("--destination", required=True, help="Empty temporary directory for the Megatron view")
     args = parser.parse_args(argv)
     result = create_megatron_dspark_view(args.source, args.destination)
     print(f'DSPark Megatron view prepared: {result}', file=sys.stderr)

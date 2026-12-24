@@ -1,10 +1,10 @@
-# Megatron-based DSpark co-training in Verl-SpeCo
+# Megatron-based DSpark co-training in verl-SpeCo
 
 ## Description of the project
 
-This development extends Verl-SpeCo with a Megatron-Core training backend for the DSpark speculative decoding drafter. It enables online drafter distillation alongside Megatron-based GRPO training of the target model on Ascend NPUs,while using vLLM-Ascend for speculative rollout generation.
+This development extends verl-SpeCo with a Megatron-Core training backend for the DSpark speculative decoding drafter. It enables online drafter distillation alongside Megatron-based GRPO training of the target model on Ascend NPUs,while using vLLM-Ascend for speculative rollout generation.
 
-The implementation preserves the existing Verl-SpeCo V1 co-training lifecycle and introduces a tensor-parallel DSpark model without relying on FSDP for drafter training. The actor and drafter are optimized independently.
+The implementation preserves the existing verl-SpeCo V1 co-training lifecycle and introduces a tensor-parallel DSpark model without relying on FSDP for drafter training. The actor and drafter are optimized independently.
 
 The main components of the implementation are:
 
@@ -31,9 +31,9 @@ To maintain checkpoint compatibility, a temporary Megatron-specific checkpoint v
 The current implementation supports synchronous online DSpark training with Qwen3-compatible drafters, full-vocabulary distillation and a vanilla Markov head. Drafter training uses a full-world tensor-parallel group with DP, PP and CP set to one. The TP size is configurable within the model's partitioning constraints and is not hardcoded to eight devices.
 
 ## Block-scheme
-The following diagram illustrates the complete DSpark training cycle based on the Verl-SpeCo overlay.
+The following diagram illustrates the complete DSpark training cycle based on the verl-SpeCo overlay.
 
-![Block-scheme of the backend](docs/imgs/megatron_backend_scheme.png)
+![Block-scheme of the backend](images/megatron_backend_scheme.png)
 
 The co-training process consists of the following stages:
 
@@ -46,7 +46,7 @@ The co-training process consists of the following stages:
 
 The cycle then repeats using the updated models.
 
-Key idea: Verl-SpeCo orchestrates a joint generation and training workflow in which the main model and the DSpark drafter are trained in parallel, and their updated weights are used in the next rollout.
+Key idea: verl-SpeCo orchestrates a joint generation and training workflow in which the main model and the DSpark drafter are trained in parallel, and their updated weights are used in the next rollout.
 
 ## Main hyperparameters
 - `engine` - choosing the trainer engine between `fsdp` and `megatron`.
@@ -63,12 +63,12 @@ Key idea: Verl-SpeCo orchestrates a joint generation and training workflow in wh
 ## Installation
 Detailed instructions for installing the environment and the necessary dependencies can be found at the following location: 
 ```
-Verl-Speco/docs/instructions/installation.md
+verl-SpeCo/docs/instructions/installation.md
 ```
 
 For installation all project requirements use auto setup script:
 ```
-Verl-Speco/tools/setup_env.sh
+verl-SpeCo/tools/setup_env.sh
 ```
 
 
