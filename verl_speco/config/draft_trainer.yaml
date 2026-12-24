@@ -6,6 +6,7 @@
 defaults:
   - ppo_trainer
   - speco_base
+  - speco_megatron
   - _self_
 
 hydra:
