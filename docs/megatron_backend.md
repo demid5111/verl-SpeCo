@@ -63,7 +63,7 @@ Key idea: verl-SpeCo orchestrates a joint generation and training workflow in wh
 
 
 ## Installation
-Detailed instructions for installing the environment and the necessary dependencies can be found at the following location: 
+Detailed instructions for installing the environment and the necessary dependencies can be found at the following location:
 ```
 verl-SpeCo/docs/instructions/installation.md
 ```

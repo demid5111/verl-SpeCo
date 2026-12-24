@@ -93,7 +93,7 @@ def create_megatron_dspark_view(source: str | Path, destination: str | Path) -> 
 
     Raises:
         DSparkCheckpointViewError: If the checkpoint configuration if invalid,
-            the destination is unsuitable, or configurationns integrity checks fail.
+            the destination is unsuitable, or configuration integrity checks fail.
         FileNotFoundError: If the source checkpoint path does not exists
     """
 

@@ -66,11 +66,11 @@ cd ..
 
 echo "Megatron-LM, MinSpeed and Megatron-Bridge have been installed successfully!"
 
-# ----------------------------------------------- MBridge patch 
+# ----------------------------------------------- MBridge patch
 
 echo "Patching Megatron-Bridge"
 
-export PYTHONPATH=${ROOT_DIR}/Megatron-Bridge/src: ${PYTHONPATH}
+export PYTHONPATH="${ROOT_DIR}/Megatron-Bridge/src:${PYTHONPATH}"
 export MEGATRON_BRIDGE_ROOT=${ROOT_DIR}/Megatron-Bridge/
 cd ${ROOT_DIR}/Megatron-Bridge/src/
 python ${ROOT_DIR}/verl-SpeCo/patch/megatron_bridge_patch.py

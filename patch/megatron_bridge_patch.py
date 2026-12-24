@@ -37,7 +37,7 @@ def patch_train_utils(bridge_src: Path) -> None:
 
     text = path.read_text()
     corrected = text.replace(
-        "def ___init___(self, input_size:", "def __init__(self, input_size:"
+        "def __init__(self, input_size:", "def __init__(self, input_size:"
     )
     if corrected != text:
         path.write_text(corrected)
@@ -63,7 +63,7 @@ class LinearForLastLayer(nn.Linear):
             from megatron.core import tensor_parallel as _verl_tensor_parallel
 
             logits = _verl_tensor_parallel.gather_from_sequence_parallel_region(
-            logits, 
+            logits,
             tensor_parallel_output_grad=False
             )
         return logits, None
@@ -97,13 +97,13 @@ def create_value_head_hook(hidden_size: int, sequence_parallel: bool, output_siz
                 )
         else:
             model_post_process.append(parallel_state.is_pipeline_last_stage())
-        
+
         if len(model_post_process) != len(model_chunks):
             raise ValueError(
             "Model list length and pipeline post-process list length must match. "
             f"Got {len(model_chunks)} model chunks and {len(model_post_process)} post-process flags."
             )
-        
+
         for index, model_chunk in enumerate(model_chunks):
             if model_post_process[index]:
                 model_chunk.output_layer = LinearForLastLayer(
@@ -111,7 +111,7 @@ def create_value_head_hook(hidden_size: int, sequence_parallel: bool, output_siz
                 output_size = output_size,
                 sequence_parallel = sequence_parallel,
                 )
-        
+
         return model_chunks
 
     return hook
@@ -135,7 +135,7 @@ def freeze_moe_router(model):
             if router is not None:
                 _verl_freeze_parameter_if_present(router, "weight")
                 _verl_freeze_parameter_if_present(router, "bias")
-            
+
             shared_experts = getattr(mlp, "shared_experts", None)
             if shared_experts is not None:
                 _verl_freeze_parameter_if_present(shared_experts, "gate_weight")
@@ -182,7 +182,7 @@ def _verl_apply_overrides_and_finalize(self, dtype=None, overrides=None):
         self.params_dtype = dtype
         self.fp16 = dtype == torch.float16
         self.bf16 = dtype == torch.bfloat16
-    
+
     for name, value in (overrides or {}).items():
         if not hasattr(self, name):
             print(
@@ -190,7 +190,7 @@ def _verl_apply_overrides_and_finalize(self, dtype=None, overrides=None):
             f"set dynamic override {type(self).__name__}.{name}={value!r}"
             )
         setattr(self, name, value)
-    
+
     self.finalize()
     return self
 
@@ -273,7 +273,7 @@ def load_peft_adapter_checkpoint(
             load_strategy,
             _verl_parallel_state.get_data_parallel_group(with_context_parallel = True),
             )
-    
+
     loaded_state_dict = dist_checkpointing.load(sharded_state_dict, checkpoint_path, load_strategy)
     for vpp_rank, model_chunk in enumerate(model_chunks):
         model_key = "model" if len(model_chunks) == 1 else f"model{vpp_rank}"
@@ -353,7 +353,7 @@ def create_ddp_config(
                 "overlap_grad_reduce": True,
             }
         )
-    
+
     ddp_config.update(overrides or {})
 
     config = DistributedDataParallelConfig(**ddp_config)
@@ -378,7 +378,7 @@ def silence_apex_probe_log(bridge_src: Path) -> None:
         return
     text = path.read_text()
     noisy = (
-        'logger.info(f"Import of {symbol} from {module} failed with: {exceprion_text}")'
+        'logger.info(f"Import of {symbol} from {module} failed with: {exception_text}")'
     )
     quiet = noisy.replace("logger.info", "logger.debug")
     if noisy in text:
