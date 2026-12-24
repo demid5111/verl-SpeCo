@@ -54,7 +54,7 @@ cleanup_dspark_megatron_view() {
     rm -rf -- "${DRAFTER_VIEW}"
 }
 trap cleanup_dspark_megatron_view EXIT
-python3 /home/Verl-speco/Verl-Speco/verl_speco/integration/dspark_checkpoint_view.py \
+python3 /home/verl-SpeCo/verl-SpeCo/verl_speco/integration/dspark_checkpoint_view.py \
     --source "${DRAFTER_PATH}" \
     --destination "${DRAFTER_VIEW}"
 

@@ -91,5 +91,5 @@ debugpy                                 1.8.0
 
 1. Run baseline
 ```bash
-bash verl-SpeCo/examples/run_qwen3-4b_local_dspark_fsdp.sh
+bash verl-SpeCo/examples/run_qwen3-4b_actor_fsdp2_drafter_dspark_vllm_npu.sh
 ```

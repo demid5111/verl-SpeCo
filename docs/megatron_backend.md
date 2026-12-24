@@ -77,9 +77,9 @@ verl-SpeCo/tools/setup_env.sh
 Run experiment using the follow bash script:
 - if you need to use FSDP backend:
 ```bash
-bash examples/run_qwen3-4b_local_dspark_fsdp.sh
+bash examples/run_qwen3-4b_actor_fsdp2_drafter_dspark_vllm_npu.sh
 ```
 - if you need to use Megatron backend:
 ```bash
-bash examples/run_qwen3-4b_local_dspark_megatron.sh
+bash examples/run_qwen3-4b_actor_megatron_drafter_dspark_vllm_npu.sh
 ```
