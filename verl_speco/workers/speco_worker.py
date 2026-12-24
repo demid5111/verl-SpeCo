@@ -783,22 +783,25 @@ class SpecoWorker(Worker):
         from verl_speco.backends.factory import build_trainer_backend
         from verl_speco.trainer.base_trainer import DrafterBaseTrainer
 
-        drafter_engine = str(
-            self.config.rollout.drafter.training.get("engine", "fsdp") or "fsdp"
-        ).strip().lower()
+        drafter_engine = (
+            str(self.config.rollout.drafter.training.get("engine", "fsdp") or "fsdp")
+            .strip()
+            .lower()
+        )
 
         if drafter_engine == "megatron":
-            from verl_speco.integration.megatron_drafter_config import build_megatron_drafter_config
-            from verl_speco.trainer.megatron_drafter_trainer import MegatronDrafterTrainer
+            from verl_speco.integration.megatron_drafter_config import (
+                build_megatron_drafter_config,
+            )
+            from verl_speco.trainer.megatron_drafter_trainer import (
+                MegatronDrafterTrainer,
+            )
 
             if self._use_replica_local_idle_training():
-                raise NotImplementedError(
-                    "MCore does not support idle yet."
-                )
+                raise NotImplementedError("MCore does not support idle yet.")
             trainer_backend = build_trainer_backend(self.config, self.config.model)
             bundle = build_megatron_drafter_config(
-                self.config,
-                training_group_world_size=self.training_group_world_size
+                self.config, training_group_world_size=self.training_group_world_size
             )
             self.trainer = MegatronDrafterTrainer(
                 config=self.config,
@@ -814,9 +817,7 @@ class SpecoWorker(Worker):
                 backend=trainer_backend,
             )
         elif drafter_engine != "fsdp":
-            raise ValueError(
-                f"Unsupported drafter training engine: {drafter_engine!r}"
-            )
+            raise ValueError(f"Unsupported drafter training engine: {drafter_engine!r}")
         elif self._use_replica_local_idle_training():
             trainer_config = self._replica_local_idle_trainer_config()
             trainer_backend = build_trainer_backend(
@@ -859,7 +860,7 @@ class SpecoWorker(Worker):
                 training_device_mesh=None,
                 training_process_group=self.training_process_group,
                 data_parallel_process_group=None,
-                backend=trainer_backend
+                backend=trainer_backend,
             )
 
     def _store_rollout_sample(

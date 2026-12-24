@@ -1,7 +1,11 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 import logging
 import os
+from dataclasses import replace
 from functools import partial
-from typing import Any, Callable, Optional
+from typing import Optional
 
 import torch
 import torch.distributed as dist
@@ -18,33 +22,28 @@ from verl.utils.device import get_device_id
 from verl.utils.megatron_utils import unwrap_model
 from verl.workers.engine.megatron.transformer_impl import MegatronEngine
 
-from verl_speco.backends.dflash_trainer_backend import(
+from verl_speco.backends.dflash_trainer_backend import (
     _resolve_sliding_windows,
-    build_dflash_attention_masks
+    build_dflash_attention_masks,
 )
 
-from verl_speco.backends.dflash_trainer_backend import (
-    _create_dflash_dense_attention_mask
-)
 
 from verl_speco.backends.dspark_trainer_backend import DSparkTrainingModel
 from verl_speco.models.mcore.dspark import MCoreDSparkDraftModel
 from verl_speco.models.mcore.dspark_provider import DSparkModelProvider
 from verl_speco.ops.dspark_mcore_loss import dspark_loss
-from verl_speco.models.mcore import dspark_bridge as _dspark_bridge
 
 logger = logging.getLogger(__name__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "INFO"))
 
-import hashlib
-import torch.distributed as dist
-from dataclasses import replace
 
 class MegatronDSparkEngine(MegatronEngine):
-
-    def __init__(self, model_config, engine_config, optimizer_config, checkpoint_config):
-
-        super().__init__(model_config, engine_config, optimizer_config, checkpoint_config)
+    def __init__(
+        self, model_config, engine_config, optimizer_config, checkpoint_config
+    ):
+        super().__init__(
+            model_config, engine_config, optimizer_config, checkpoint_config
+        )
 
         self._target_lm_head_weight: Optional[torch.Tensor] = None
         self._semantics_helpers: dict[int, DSparkModelProvider] = {}
@@ -55,22 +54,34 @@ class MegatronDSparkEngine(MegatronEngine):
         cfg = self.engine_config
 
         if int(cfg.pipeline_model_parallel_size) != 1:
-            raise NotImplementedError("The implementation requires pipeline_model_parallel_size=1")
+            raise NotImplementedError(
+                "The implementation requires pipeline_model_parallel_size=1"
+            )
 
         if int(cfg.context_parallel_size) != 1:
-            raise NotImplementedError("The implementation requires context_parallel_size=1")
+            raise NotImplementedError(
+                "The implementation requires context_parallel_size=1"
+            )
 
         if bool(cfg.sequence_parallel):
-            raise NotImplementedError("The implementation requires sequence_parallel=False")
+            raise NotImplementedError(
+                "The implementation requires sequence_parallel=False"
+            )
 
         if getattr(cfg, "use_remove_padding", False):
-            raise NotImplementedError("DSpark expects padded [B,S,...] tensors; set use_remove_padding=False")
+            raise NotImplementedError(
+                "DSpark expects padded [B,S,...] tensors; set use_remove_padding=False"
+            )
 
         if bool(getattr(cfg, "use_dynamic_bsz", False)):
-            raise NotImplementedError("DSpark expects fixed batch size; set use_dynamic_bsz=False")
+            raise NotImplementedError(
+                "DSpark expects fixed batch size; set use_dynamic_bsz=False"
+            )
 
         if bool(getattr(cfg, "forward_only", False)):
-            raise NotImplementedError("DSpark expects forward and backward; set forward_only=False")
+            raise NotImplementedError(
+                "DSpark expects forward and backward; set forward_only=False"
+            )
 
         if bool(getattr(cfg, "vanilla_mbridge", True)):
             raise ValueError(
@@ -96,7 +107,9 @@ class MegatronDSparkEngine(MegatronEngine):
                 f"MegatronDSparkEngine only supports full_vocab loss mode; got {training_loss_mode}"
             )
 
-        confidence_alpha = float(getattr(self.provider, "confidence_head_alpha", 0.0) or 0.0)
+        confidence_alpha = float(
+            getattr(self.provider, "confidence_head_alpha", 0.0) or 0.0
+        )
         if confidence_alpha != 0.0:
             raise NotImplementedError(
                 f"MegatronDSparkEngine does not support confidence_head_alpha > 0; got {confidence_alpha}"
@@ -122,8 +135,7 @@ class MegatronDSparkEngine(MegatronEngine):
 
         if len(module) != 1:
             raise RuntimeError(
-                f"MegatronDSparkEngine expects a single "
-                f"model module; got {len(module)}"
+                f"MegatronDSparkEngine expects a single model module; got {len(module)}"
             )
 
         draft_model = self._unwrap_dspark_model(module[0])
@@ -173,7 +185,7 @@ class MegatronDSparkEngine(MegatronEngine):
             raise ValueError(
                 f"MegatronDSparkEngine expects hidden size {hidden} to match local embedding weight shape {local_weight.shape}"
             )
-        
+
         local_vocab = vocab // tp
         if int(local_weight.shape[0]) != local_vocab:
             raise ValueError(
@@ -182,7 +194,9 @@ class MegatronDSparkEngine(MegatronEngine):
         start = tp_rank * local_vocab
         end = start + local_vocab
         shard = full_embedding_weight[start:end, :]
-        local_weight.copy_(shard.to(device=local_weight.device, dtype=local_weight.dtype))
+        local_weight.copy_(
+            shard.to(device=local_weight.device, dtype=local_weight.dtype)
+        )
         local_weight.requires_grad_(False)
 
     def bind_target_lm_head(self, lm_head_or_weight):
@@ -274,7 +288,12 @@ class MegatronDSparkEngine(MegatronEngine):
         return list(hidden_states.split(per_layer, dim=-1))
 
     def prepare_model_inputs(self, batch):
-        required = ("input_ids", "hidden_states", "loss_mask", "target_last_hidden_states")
+        required = (
+            "input_ids",
+            "hidden_states",
+            "loss_mask",
+            "target_last_hidden_states",
+        )
         missing = [key for key in required if key not in batch.keys()]
         if missing:
             raise KeyError(f"Batch is missing required keys: {missing}")
@@ -291,7 +310,9 @@ class MegatronDSparkEngine(MegatronEngine):
             "next_token_loss_mask": batch.get("next_token_loss_mask", None),
         }
 
-    def forward_step(self, batch_iter, model, logits_processor_func, postprocess_micro_batch_func):
+    def forward_step(
+        self, batch_iter, model, logits_processor_func, postprocess_micro_batch_func
+    ):
         del logits_processor_func
 
         batch: TensorDict = next(batch_iter)
@@ -306,8 +327,12 @@ class MegatronDSparkEngine(MegatronEngine):
         loss_mask = inputs["loss_mask"]
         target_last_hidden_states = inputs["target_last_hidden_states"]
         document_ids = inputs["document_ids"]
-        label_ids = inputs["label_ids"] if inputs["label_ids"] is not None else input_ids
-        label_mask = inputs["label_mask"] if inputs["label_mask"] is not None else loss_mask
+        label_ids = (
+            inputs["label_ids"] if inputs["label_ids"] is not None else input_ids
+        )
+        label_mask = (
+            inputs["label_mask"] if inputs["label_mask"] is not None else loss_mask
+        )
         next_token_ids = inputs["next_token_ids"]
         next_token_loss_mask = inputs["next_token_loss_mask"]
 
@@ -327,7 +352,9 @@ class MegatronDSparkEngine(MegatronEngine):
         label_len = int(label_ids.shape[1])
         device = input_ids.device
 
-        hidden_states_list = self._split_context_hidden(hidden_states, draft_model.num_context_layers)
+        hidden_states_list = self._split_context_hidden(
+            hidden_states, draft_model.num_context_layers
+        )
         context_feature = draft_model.extract_context_feature(hidden_states_list)
 
         anchor_seq_len = seq_len
@@ -342,7 +369,7 @@ class MegatronDSparkEngine(MegatronEngine):
             anchor_loss_mask,
             device,
             document_ids=document_ids,
-            next_token_loss_mask=next_token_loss_mask
+            next_token_loss_mask=next_token_loss_mask,
         )
 
         if mpu.get_tensor_model_parallel_world_size() > 1:
@@ -356,13 +383,10 @@ class MegatronDSparkEngine(MegatronEngine):
         n_blocks = int(anchor_positions.shape[1])
 
         noise_embedding = helper._create_noise_embed(
-            input_ids,
-            anchor_positions,
-            block_keep_mask
+            input_ids, anchor_positions, block_keep_mask
         )
         context_position_ids, draft_position_ids = helper._create_position_ids(
-            anchor_positions,
-            seq_len
+            anchor_positions, seq_len
         )
 
         windows = _resolve_sliding_windows(draft_model.draft_config)
@@ -384,7 +408,7 @@ class MegatronDSparkEngine(MegatronEngine):
 
         if block_mask is not None:
             raise NotImplementedError(
-                "MCore DSpark expects dense_attention_mask. " \
+                "MCore DSpark expects dense_attention_mask. "
                 "The current CUDA/FlexAttention BlockMask path is not implemented"
             )
 
@@ -395,7 +419,7 @@ class MegatronDSparkEngine(MegatronEngine):
             context_position_ids=context_position_ids,
             block_mask=None,
             dense_attention_mask=dense_attention_mask,
-            noise_embedding=noise_embedding
+            noise_embedding=noise_embedding,
         ).view(bsz, n_blocks, helper.block_size, -1)
 
         label_source_ids = input_ids
@@ -405,19 +429,21 @@ class MegatronDSparkEngine(MegatronEngine):
             label_source_ids = label_ids
             label_source_mask = label_mask
 
-        target_ids, prev_token_ids, eval_mask, label_indices = helper._build_label_tensors(
-            input_ids=label_source_ids,
-            loss_mask=label_source_mask,
-            anchor_positions=anchor_positions,
-            block_keep_mask=block_keep_mask,
-            next_token_ids=next_token_ids,
-            next_token_loss_mask=next_token_loss_mask
+        target_ids, prev_token_ids, eval_mask, label_indices = (
+            helper._build_label_tensors(
+                input_ids=label_source_ids,
+                loss_mask=label_source_mask,
+                anchor_positions=anchor_positions,
+                block_keep_mask=block_keep_mask,
+                next_token_ids=next_token_ids,
+                next_token_loss_mask=next_token_loss_mask,
+            )
         )
 
-        aligned_target_hidden  = helper._gather_aligned_target_hidden(
+        aligned_target_hidden = helper._gather_aligned_target_hidden(
             target_last_hidden_states=target_last_hidden_states,
             label_indices=label_indices,
-            block_keep_mask=block_keep_mask
+            block_keep_mask=block_keep_mask,
         )
         if aligned_target_hidden is None:
             raise ValueError(
@@ -431,7 +457,7 @@ class MegatronDSparkEngine(MegatronEngine):
                 "dspark_megatron_decay_positions",
                 helper.block_size,
                 device,
-                view_shape=(1,1,-1),
+                view_shape=(1, 1, -1),
             )
             weight_mask = weight_mask * torch.exp(-positions.float() / gamma)
 
@@ -439,7 +465,9 @@ class MegatronDSparkEngine(MegatronEngine):
         active_mask = flat_weights > 0
 
         flat_hidden = draft_hidden.reshape(-1, draft_hidden.shape[-1])
-        flat_target_hidden = aligned_target_hidden.reshape(-1, aligned_target_hidden.shape[-1])
+        flat_target_hidden = aligned_target_hidden.reshape(
+            -1, aligned_target_hidden.shape[-1]
+        )
         flat_target_ids = target_ids.reshape(-1)
         flat_prev_ids = prev_token_ids.reshape(-1)
 
@@ -458,7 +486,7 @@ class MegatronDSparkEngine(MegatronEngine):
             f"valid_anchors={block_keep_mask.sum().item()} "
             f"active_tokens={active_mask.sum().item()} "
             f"weight_sum={active_weights.sum().item():.6f} ",
-            flush=True
+            flush=True,
         )
 
         if active_hidden.numel() == 0:
@@ -466,7 +494,7 @@ class MegatronDSparkEngine(MegatronEngine):
             model_output = {
                 "empty": True,
                 "zero_loss": zero_loss,
-                "active_weights": active_weights
+                "active_weights": active_weights,
             }
         else:
             local_lm_weight = self._local_target_lm_head_weight(device)
@@ -479,13 +507,12 @@ class MegatronDSparkEngine(MegatronEngine):
             local_draft_logits = draft_model.apply_markov_logits(
                 local_draft_logits,
                 prev_token_ids=active_prev_ids,
-                draft_hidden=active_hidden
+                draft_hidden=active_hidden,
             )
 
             with torch.no_grad():
                 local_target_logits = F.linear(
-                    active_target_hidden.to(local_lm_weight.dtype),
-                    local_lm_weight
+                    active_target_hidden.to(local_lm_weight.dtype), local_lm_weight
                 )
 
             model_output = {
@@ -493,12 +520,10 @@ class MegatronDSparkEngine(MegatronEngine):
                 "local_draft_logits": local_draft_logits,
                 "local_target_logits": local_target_logits,
                 "target_ids": active_target_ids,
-                "active_weights": active_weights
+                "active_weights": active_weights,
             }
 
-        return model_output, partial(
-            postprocess_micro_batch_func, data=batch
-        )
+        return model_output, partial(postprocess_micro_batch_func, data=batch)
 
     def loss_function(self, *, model_output, data, dp_group):
         del data, dp_group
@@ -515,7 +540,7 @@ class MegatronDSparkEngine(MegatronEngine):
         loss, metrics = dspark_loss(
             local_draft_logits=model_output["local_draft_logits"],
             local_target_logits=model_output["local_target_logits"],
-            target_ids=model_output['target_ids'],
+            target_ids=model_output["target_ids"],
             eval_mask=torch.ones_like(model_output["target_ids"], dtype=torch.bool),
             token_weights=model_output["active_weights"],
             ce_alpha=float(getattr(cfg, "ce_loss_alpha", 0.1)),
@@ -524,9 +549,7 @@ class MegatronDSparkEngine(MegatronEngine):
 
         return loss, metrics
 
-    def postprocess_micro_batch_func(
-            self, output, data, forward_only, loss_function
-    ):
+    def postprocess_micro_batch_func(self, output, data, forward_only, loss_function):
         if loss_function is None:
             raise ValueError("MegatronDSparkEngine requires a loss_function")
 
@@ -539,15 +562,23 @@ class MegatronDSparkEngine(MegatronEngine):
         if forward_only:
             return {
                 "loss": loss.detach(),
-                "metrics": {k: v.detach() if torch.is_tensor(v) else v for k, v in metrics.items()}
+                "metrics": {
+                    k: v.detach() if torch.is_tensor(v) else v
+                    for k, v in metrics.items()
+                },
             }
 
-        num_micro_batch = int(tu.get_non_tensor_data(data, key="num_micro_batch", default=1))
+        num_micro_batch = int(
+            tu.get_non_tensor_data(data, key="num_micro_batch", default=1)
+        )
         scaled_loss = loss * num_micro_batch
 
         return scaled_loss, {
             "loss": loss.detach(),
-            "metrics": {k: v.detach() if torch.is_tensor(v) else v for k, v in metrics.items()}
+            "metrics": {
+                k: v.detach() if torch.is_tensor(v) else v for k, v in metrics.items()
+            },
         }
+
 
 __all__ = ["MegatronDSparkEngine"]

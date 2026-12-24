@@ -1,5 +1,7 @@
 # Megatron-based DSpark co-training in verl-SpeCo
 
+Last updated: 12/24/2026
+
 ## Description of the project
 
 This development extends verl-SpeCo with a Megatron-Core training backend for the DSpark speculative decoding drafter. It enables online drafter distillation alongside Megatron-based GRPO training of the target model on Ascend NPUs,while using vLLM-Ascend for speculative rollout generation.

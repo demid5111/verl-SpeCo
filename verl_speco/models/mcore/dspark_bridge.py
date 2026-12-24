@@ -1,9 +1,15 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 import transformers
 from transformers import Qwen3ForCausalLM
 
 from megatron.bridge.models.conversion.mapping_registry import MegatronMappingRegistry
 from megatron.bridge.models.conversion.model_bridge import MegatronModelBridge
-from megatron.bridge.models.conversion.param_mapping import AutoMapping, ReplicatedMapping
+from megatron.bridge.models.conversion.param_mapping import (
+    AutoMapping,
+    ReplicatedMapping,
+)
 from megatron.bridge.models.conversion import auto_bridge as _auto_bridge
 
 from verl_speco.models.mcore.dspark import MCoreDSparkDraftModel
@@ -12,13 +18,9 @@ from verl_speco.models.mcore.dspark_provider import DSparkModelProvider
 _DSPARK_ARCHITECTURE = "Qwen3DSparkModel"
 
 if not hasattr(_auto_bridge, "SUPPORTED_HF_ARCHITECTURES"):
-    raise RuntimeError(
-        "Unsupported Megatron-Bridge AutoBridge architecture API"
-    )
+    raise RuntimeError("Unsupported Megatron-Bridge AutoBridge architecture API")
 if _DSPARK_ARCHITECTURE not in _auto_bridge.SUPPORTED_HF_ARCHITECTURES:
-    _auto_bridge.SUPPORTED_HF_ARCHITECTURES += (
-        _DSPARK_ARCHITECTURE,
-    )
+    _auto_bridge.SUPPORTED_HF_ARCHITECTURES += (_DSPARK_ARCHITECTURE,)
 
 if not hasattr(transformers, "Qwen3DSparkModel"):
 
@@ -28,14 +30,14 @@ if not hasattr(transformers, "Qwen3DSparkModel"):
     transformers.Qwen3DSparkModel = Qwen3DSparkModel
 
 else:
-    Qwen3DSparkModel = transformers.Qwen3DSparkModel
+    Qwen3DSparkModel = transformers.Qwen3DSparkModel  # mypy fails here
 
 
 @MegatronModelBridge.register_bridge(
     source=Qwen3DSparkModel,
     target=MCoreDSparkDraftModel,
     provider=DSparkModelProvider,
-    model_type="dspark"
+    model_type="dspark",
 )
 class DSparkModelBridge(MegatronModelBridge):
     MODEL_CONFIG_CLASS = None
@@ -48,12 +50,14 @@ class DSparkModelBridge(MegatronModelBridge):
         provider.num_query_groups = cfg.num_key_value_heads
         provider.kv_channels = cfg.head_dim
 
-        provider.target_hidden_size = getattr(cfg, "target_hidden_size", getattr(cfg, "hidden_size"))
+        provider.target_hidden_size = getattr(
+            cfg, "target_hidden_size", getattr(cfg, "hidden_size")
+        )
 
         provider.target_num_hidden_layers = getattr(
             cfg,
             "target_num_hidden_layers",
-            getattr(cfg, "num_target_layers", getattr(cfg, "num_hidden_layers"))
+            getattr(cfg, "num_target_layers", getattr(cfg, "num_hidden_layers")),
         )
 
         target_layer_ids = getattr(cfg, "target_layer_ids", None)
@@ -77,9 +81,7 @@ class DSparkModelBridge(MegatronModelBridge):
         mask_token_id = getattr(cfg, "mask_token_id", None)
 
         provider.mask_token_id = int(
-            mask_token_id
-            if mask_token_id is not None
-            else int(cfg.vocab_size) - 1
+            mask_token_id if mask_token_id is not None else int(cfg.vocab_size) - 1
         )
         provider.block_size = getattr(cfg, "block_size", 7)
         provider.num_anchors = getattr(cfg, "num_anchors", 512)
@@ -87,7 +89,9 @@ class DSparkModelBridge(MegatronModelBridge):
         provider.markov_head_type = getattr(cfg, "markov_head_type", "vanilla")
         provider.enable_confidence_head = getattr(cfg, "enable_confidence_head", False)
         provider.confidence_head_alpha = getattr(cfg, "confidence_head_alpha", 0.0)
-        provider.confidence_head_with_markov = getattr(cfg, "confidence_head_with_markov", True)
+        provider.confidence_head_with_markov = getattr(
+            cfg, "confidence_head_with_markov", True
+        )
         provider.ce_loss_alpha = getattr(cfg, "ce_loss_alpha", 0.1)
         provider.l1_loss_alpha = getattr(cfg, "l1_loss_alpha", 0.9)
         provider.loss_decay_gamma = getattr(cfg, "loss_decay_gamma", 7.0)
@@ -105,66 +109,44 @@ class DSparkModelBridge(MegatronModelBridge):
             ReplicatedMapping("hidden_norm.weight", "hidden_norm.weight"),
             AutoMapping("embed_tokens.weight", "embed_tokens.weight"),
             ReplicatedMapping(
-                "layers.*.input_layernorm.weight",
-                "layers.*.input_layernorm.weight"
+                "layers.*.input_layernorm.weight", "layers.*.input_layernorm.weight"
             ),
             AutoMapping(
-                "layers.*.self_attn.q_proj.weight",
-                "layers.*.self_attn.q_proj.weight"
+                "layers.*.self_attn.q_proj.weight", "layers.*.self_attn.q_proj.weight"
             ),
             AutoMapping(
-                "layers.*.self_attn.k_proj.weight",
-                "layers.*.self_attn.k_proj.weight"
+                "layers.*.self_attn.k_proj.weight", "layers.*.self_attn.k_proj.weight"
             ),
             AutoMapping(
-                "layers.*.self_attn.v_proj.weight",
-                "layers.*.self_attn.v_proj.weight"
+                "layers.*.self_attn.v_proj.weight", "layers.*.self_attn.v_proj.weight"
             ),
             AutoMapping(
-                "layers.*.self_attn.o_proj.weight",
-                "layers.*.self_attn.o_proj.weight"
+                "layers.*.self_attn.o_proj.weight", "layers.*.self_attn.o_proj.weight"
             ),
             ReplicatedMapping(
-                "layers.*.self_attn.q_norm.weight",
-                "layers.*.self_attn.q_norm.weight"
+                "layers.*.self_attn.q_norm.weight", "layers.*.self_attn.q_norm.weight"
             ),
             ReplicatedMapping(
-                "layers.*.self_attn.k_norm.weight",
-                "layers.*.self_attn.k_norm.weight"
+                "layers.*.self_attn.k_norm.weight", "layers.*.self_attn.k_norm.weight"
             ),
             ReplicatedMapping(
                 "layers.*.post_attention_layernorm.weight",
-                "layers.*.post_attention_layernorm.weight"
+                "layers.*.post_attention_layernorm.weight",
             ),
             AutoMapping(
-                "layers.*.mlp.gate_proj.weight",
-                "layers.*.mlp.gate_proj.weight"
+                "layers.*.mlp.gate_proj.weight", "layers.*.mlp.gate_proj.weight"
             ),
+            AutoMapping("layers.*.mlp.up_proj.weight", "layers.*.mlp.up_proj.weight"),
             AutoMapping(
-                "layers.*.mlp.up_proj.weight",
-                "layers.*.mlp.up_proj.weight"
-            ),
-            AutoMapping(
-                "layers.*.mlp.down_proj.weight",
-                "layers.*.mlp.down_proj.weight"
+                "layers.*.mlp.down_proj.weight", "layers.*.mlp.down_proj.weight"
             ),
             ReplicatedMapping("norm.weight", "norm.weight"),
-            AutoMapping(
-                "markov_head.markov_w1.weight",
-                "markov_head.markov_w1.weight"
-            ),
-            AutoMapping(
-                "markov_head.markov_w2.weight",
-                "markov_head.markov_w2.weight"
-            ),
+            AutoMapping("markov_head.markov_w1.weight", "markov_head.markov_w1.weight"),
+            AutoMapping("markov_head.markov_w2.weight", "markov_head.markov_w2.weight"),
             ReplicatedMapping(
-                "confidence_head.proj.weight",
-                "confidence_head.proj.weight"
+                "confidence_head.proj.weight", "confidence_head.proj.weight"
             ),
-            ReplicatedMapping(
-                "confidence_head.proj.bias",
-                "confidence_head.proj.bias"
-            )
+            ReplicatedMapping("confidence_head.proj.bias", "confidence_head.proj.bias"),
         )
 
     @classmethod
@@ -188,7 +170,7 @@ class DSparkModelBridge(MegatronModelBridge):
                 "confidence_head_with_markov": provider.confidence_head_with_markov,
                 "ce_loss_alpha": provider.ce_loss_alpha,
                 "l1_loss_alpha": provider.l1_loss_alpha,
-                "loss_decay_gamma": provider.loss_decay_gamma
+                "loss_decay_gamma": provider.loss_decay_gamma,
             }
         )
         return cfg

@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 from typing import Optional
 
 import torch
@@ -8,7 +11,6 @@ from megatron.core.tensor_parallel.cross_entropy import vocab_parallel_cross_ent
 
 
 class DSparkProbabilityL1(torch.autograd.Function):
-
     @staticmethod
     def forward(ctx, draft_logits: torch.Tensor, target_logits: torch.Tensor):
         group = mpu.get_tensor_model_parallel_group()
@@ -70,7 +72,6 @@ def dspark_loss(
     l1_alpha: float,
     token_weights: Optional[torch.Tensor] = None,
 ) -> tuple[torch.Tensor, dict[str, torch.Tensor]]:
-
     if local_draft_logits.shape != local_target_logits.shape:
         raise ValueError(
             "Draft and target local logits must have identical TP-local shapes: "
@@ -82,7 +83,9 @@ def dspark_loss(
             f"{tuple(target_ids.shape)} vs {tuple(local_draft_logits.shape[:-1])}"
         )
 
-    ce = vocab_parallel_cross_entropy(local_draft_logits.clone(), target_ids.long()).float()
+    ce = vocab_parallel_cross_entropy(
+        local_draft_logits.clone(), target_ids.long()
+    ).float()
     l1 = probability_l1(local_draft_logits, local_target_logits).float()
 
     weights = eval_mask.to(device=ce.device, dtype=torch.float32)

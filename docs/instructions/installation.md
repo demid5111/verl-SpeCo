@@ -1,5 +1,7 @@
 # verl-SpeCo with new backend installation guide
 
+Last updated: 12/24/2026
+
 **IMPORTANT: It is critical to use CANN==9.1.0**
 
 ## Configure environment

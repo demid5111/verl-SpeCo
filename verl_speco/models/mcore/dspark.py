@@ -1,16 +1,17 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 from typing import Optional
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import torch_npu
 
-from torch.nn.attention import SDPBackend, sdpa_kernel
 
 from megatron.core.tensor_parallel.layers import (
     ColumnParallelLinear,
     RowParallelLinear,
-    VocabParallelEmbedding
+    VocabParallelEmbedding,
 )
 from megatron.core.transformer.module import MegatronModule
 
@@ -18,7 +19,7 @@ from verl_speco.models.dflash.modeling_dflash import (
     DFlashRMSNorm,
     DFlashRotaryEmbedding,
     rotate_half,
-    repeat_kv
+    repeat_kv,
 )
 
 
@@ -28,11 +29,7 @@ def _linear_output(module: nn.Module, x: torch.Tensor) -> torch.Tensor:
 
 
 class MCoreDFlashAttention(nn.Module):
-    def __init__(
-        self,
-        draft_config,
-        mcore_config
-    ):
+    def __init__(self, draft_config, mcore_config):
         super().__init__()
         self.hidden_size = int(draft_config.hidden_size)
         self.num_heads = int(draft_config.num_attention_heads)
@@ -65,7 +62,7 @@ class MCoreDFlashAttention(nn.Module):
             init_method=mcore_config.init_method,
             bias=False,
             gather_output=False,
-            skip_bias_add=False
+            skip_bias_add=False,
         )
 
         self.k_proj = ColumnParallelLinear(
@@ -75,7 +72,7 @@ class MCoreDFlashAttention(nn.Module):
             init_method=mcore_config.init_method,
             bias=False,
             gather_output=False,
-            skip_bias_add=False
+            skip_bias_add=False,
         )
 
         self.v_proj = ColumnParallelLinear(
@@ -85,7 +82,7 @@ class MCoreDFlashAttention(nn.Module):
             init_method=mcore_config.init_method,
             bias=False,
             gather_output=False,
-            skip_bias_add=False
+            skip_bias_add=False,
         )
 
         self.o_proj = RowParallelLinear(
@@ -95,21 +92,17 @@ class MCoreDFlashAttention(nn.Module):
             init_method=mcore_config.output_layer_init_method,
             bias=False,
             input_is_parallel=True,
-            skip_bias_add=False
+            skip_bias_add=False,
         )
 
-        self.q_norm = DFlashRMSNorm(
-            self.head_dim, eps=float(draft_config.rms_norm_eps)
-        )
-        self.k_norm = DFlashRMSNorm(
-            self.head_dim, eps=float(draft_config.rms_norm_eps)
-        )
+        self.q_norm = DFlashRMSNorm(self.head_dim, eps=float(draft_config.rms_norm_eps))
+        self.k_norm = DFlashRMSNorm(self.head_dim, eps=float(draft_config.rms_norm_eps))
         self.rotary_emb = DFlashRotaryEmbedding(
             self.head_dim,
             max_position_embeddings=int(
                 getattr(draft_config, "max_position_embeddings", 32768)
             ),
-            base=float(getattr(draft_config, "rope_theta", 10000.0))
+            base=float(getattr(draft_config, "rope_theta", 10000.0)),
         )
 
     def forward(
@@ -119,7 +112,7 @@ class MCoreDFlashAttention(nn.Module):
         draft_position_ids: torch.Tensor,
         context_position_ids: torch.Tensor,
         *,
-        dense_attention_mask: Optional[torch.Tensor]=None
+        dense_attention_mask: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         bsz, draft_len, _ = draft_hidden.shape
         context_len = context_hidden.shape[1]
@@ -142,9 +135,7 @@ class MCoreDFlashAttention(nn.Module):
         k = self.k_norm(k).transpose(1, 2)
         v = v.view(bsz, total_len, self.local_kv_heads, self.head_dim).transpose(1, 2)
 
-        full_position_ids = torch.cat(
-            (context_position_ids, draft_position_ids), dim=1
-        )
+        full_position_ids = torch.cat((context_position_ids, draft_position_ids), dim=1)
         cos, sin = self.rotary_emb(q, seq_len=total_len)
         cos = cos.to(q.device).squeeze(0).squeeze(0)
         sin = sin.to(q.device).squeeze(0).squeeze(0)
@@ -159,12 +150,6 @@ class MCoreDFlashAttention(nn.Module):
 
         k = repeat_kv(k, self.local_kv_groups)
         v = repeat_kv(v, self.local_kv_groups)
-
-        mask = None
-        if dense_attention_mask is not None:
-            mask = torch.zeros_like(
-                dense_attention_mask, dtype=q.dtype
-            ).masked_fill(~dense_attention_mask, float("-inf"))
 
         attn = F.scaled_dot_product_attention(
             q,
@@ -194,7 +179,7 @@ class MCoreDFlashMLP(nn.Module):
             init_method=mcore_config.init_method,
             bias=False,
             gather_output=False,
-            skip_bias_add=False
+            skip_bias_add=False,
         )
 
         self.up_proj = ColumnParallelLinear(
@@ -204,7 +189,7 @@ class MCoreDFlashMLP(nn.Module):
             init_method=mcore_config.init_method,
             bias=False,
             gather_output=False,
-            skip_bias_add=False
+            skip_bias_add=False,
         )
 
         self.down_proj = RowParallelLinear(
@@ -214,7 +199,7 @@ class MCoreDFlashMLP(nn.Module):
             init_method=mcore_config.output_layer_init_method,
             bias=False,
             input_is_parallel=True,
-            skip_bias_add=False
+            skip_bias_add=False,
         )
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -241,7 +226,7 @@ class MCoreDFlashLayer(nn.Module):
         draft_position_ids: torch.Tensor,
         context_position_ids: torch.Tensor,
         *,
-        dense_attention_mask: Optional[torch.Tensor]
+        dense_attention_mask: Optional[torch.Tensor],
     ) -> torch.Tensor:
         residual = draft_hidden
         x = self.input_layernorm(draft_hidden)
@@ -250,7 +235,7 @@ class MCoreDFlashLayer(nn.Module):
             context_hidden,
             draft_position_ids,
             context_position_ids,
-            dense_attention_mask=dense_attention_mask
+            dense_attention_mask=dense_attention_mask,
         )
         draft_hidden = residual + x
 
@@ -264,7 +249,7 @@ class MCoreDFlashLayer(nn.Module):
 class MCoreDSparkVanillaMarkovHead(nn.Module):
     def __init__(self, *, vocab_size: int, markov_rank: int, mcore_config):
         super().__init__()
-        if markov_rank <=0:
+        if markov_rank <= 0:
             raise ValueError(f"markov_rank must be positive, got {markov_rank}")
         self.vocab_size = int(vocab_size)
         self.markov_rank = int(markov_rank)
@@ -273,7 +258,7 @@ class MCoreDSparkVanillaMarkovHead(nn.Module):
             self.vocab_size,
             self.markov_rank,
             init_method=mcore_config.init_method,
-            config=mcore_config
+            config=mcore_config,
         )
         self.markov_w2 = ColumnParallelLinear(
             self.markov_rank,
@@ -282,16 +267,14 @@ class MCoreDSparkVanillaMarkovHead(nn.Module):
             init_method=mcore_config.output_layer_init_method,
             bias=False,
             gather_output=False,
-            skip_bias_add=False
+            skip_bias_add=False,
         )
 
     def get_prev_embeddings(self, token_ids: torch.Tensor) -> torch.Tensor:
         return self.markov_w1(token_ids.long())
 
     def compute_step_bias(
-        self,
-        token_ids: torch.Tensor,
-        hidden_states: Optional[torch.Tensor] = None
+        self, token_ids: torch.Tensor, hidden_states: Optional[torch.Tensor] = None
     ) -> torch.Tensor:
         del hidden_states
         return _linear_output(self.markov_w2, self.get_prev_embeddings(token_ids))
@@ -301,7 +284,7 @@ class MCoreDSparkVanillaMarkovHead(nn.Module):
         base_logits: torch.Tensor,
         *,
         token_ids: torch.Tensor,
-        hidden_states: Optional[torch.Tensor] = None
+        hidden_states: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         return base_logits + self.compute_step_bias(token_ids, hidden_states)
 
@@ -323,7 +306,7 @@ class MCoreDSparkDraftModel(MegatronModule):
         *,
         pre_process: bool = True,
         post_process: bool = True,
-        vp_stage: Optional[int] = None
+        vp_stage: Optional[int] = None,
     ):
         super().__init__(config=mcore_config)
         self.config = mcore_config
@@ -357,17 +340,15 @@ class MCoreDSparkDraftModel(MegatronModule):
             init_method=mcore_config.init_method,
             bias=False,
             gather_output=True,
-            skip_bias_add=False
+            skip_bias_add=False,
         )
-        self.hidden_norm = DFlashRMSNorm(
-            hidden, eps=float(draft_config.rms_norm_eps)
-        )
+        self.hidden_norm = DFlashRMSNorm(hidden, eps=float(draft_config.rms_norm_eps))
 
         self.embed_tokens = VocabParallelEmbedding(
             int(draft_config.vocab_size),
             hidden,
             init_method=mcore_config.init_method,
-            config=mcore_config
+            config=mcore_config,
         )
 
         self.embed_tokens.weight.requires_grad_(False)
@@ -378,9 +359,7 @@ class MCoreDSparkDraftModel(MegatronModule):
                 for _ in range(int(draft_config.num_hidden_layers))
             ]
         )
-        self.norm = DFlashRMSNorm(
-            hidden, eps=float(draft_config.rms_norm_eps)
-        )
+        self.norm = DFlashRMSNorm(hidden, eps=float(draft_config.rms_norm_eps))
 
         markov_rank = int(getattr(draft_config, "markov_rank", 0))
         markov_type = str(
@@ -395,7 +374,7 @@ class MCoreDSparkDraftModel(MegatronModule):
             MCoreDSparkVanillaMarkovHead(
                 vocab_size=int(draft_config.vocab_size),
                 markov_rank=markov_rank,
-                mcore_config=mcore_config
+                mcore_config=mcore_config,
             )
             if markov_rank > 0
             else None
@@ -456,7 +435,9 @@ class MCoreDSparkDraftModel(MegatronModule):
             draft_hidden = noise_embedding.to(context_feature.dtype)
         else:
             if draft_input_ids is None:
-                raise ValueError("draft_input_ids is required when noise_embedding is None")
+                raise ValueError(
+                    "draft_input_ids is required when noise_embedding is None"
+                )
             draft_hidden = self.embed_tokens(draft_input_ids).to(context_feature.dtype)
 
         for layer in self.layers:
@@ -465,7 +446,7 @@ class MCoreDSparkDraftModel(MegatronModule):
                 context_feature,
                 draft_position_ids,
                 context_position_ids,
-                dense_attention_mask=dense_attention_mask
+                dense_attention_mask=dense_attention_mask,
             )
         return self.norm(draft_hidden)
 
@@ -490,12 +471,11 @@ class MCoreDSparkDraftModel(MegatronModule):
         *,
         prev_token_ids: torch.Tensor,
     ) -> Optional[torch.Tensor]:
-        
         if self.confidence_head is None:
             return None
 
         features = draft_hidden
-        
+
         if self.confidence_head_with_markov:
             if self.markov_head is None:
                 raise RuntimeError("confidence_head_with_markov requires a Markov head")
@@ -520,5 +500,5 @@ __all__ = [
     "MCoreDFlashAttention",
     "MCoreDFlashMLP",
     "MCoreDSparkVanillaMarkovHead",
-    "MCoreDSparkConfidenceHead"
+    "MCoreDSparkConfidenceHead",
 ]

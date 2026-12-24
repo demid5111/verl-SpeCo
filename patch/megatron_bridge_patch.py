@@ -1,11 +1,15 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 import os
-import sys 
+import sys
 from pathlib import Path
+
 
 def resolve_bridge_src() -> Path:
     candidates = []
     if os.environ.get("MEGATRON_BRIDGE_ROOT"):
-        candidates.append(Path(os.environ["MEGATRON_BRIDGE_ROOT"])/ "src")
+        candidates.append(Path(os.environ["MEGATRON_BRIDGE_ROOT"]) / "src")
     if os.environ.get("PROJECT_ROOT"):
         candidates.append(Path(os.environ["PROJECT_ROOT"]) / "Megatron-Bridge" / "src")
     for src in candidates:
@@ -25,20 +29,24 @@ def resolve_bridge_src() -> Path:
         "PROJECT_ROOT, or install Megatron-Bridge first."
     )
 
+
 def patch_train_utils(bridge_src: Path) -> None:
     path = bridge_src / "megatron" / "bridge" / "training" / "utils" / "train_utils.py"
     if not path.exists():
         raise RuntimeError(f"Cannot locate Megatron-Bridge train_utils.py at {path}")
 
     text = path.read_text()
-    corrected = text.replace("def ___init___(self, input_size:", "def __init__(self, input_size:")
+    corrected = text.replace(
+        "def ___init___(self, input_size:", "def __init__(self, input_size:"
+    )
     if corrected != text:
         path.write_text(corrected)
         text = corrected
     if "class LinearForLastLayer" not in text:
         print(f"VERL_PATCH_MEGATRON_BRIDGE_HELPERS: patching {path}")
         path.write_text(
-            text + r"""
+            text
+            + r"""
 import torch.nn as nn
 
 class LinearForLastLayer(nn.Linear):
@@ -140,13 +148,18 @@ def freeze_moe_router(model):
 
     patched_text = path.read_text()
     missing = [
-        name 
-        for name in ("class LinearForLastLayer", "def make_value_model", "def freeze_moe_router")
+        name
+        for name in (
+            "class LinearForLastLayer",
+            "def make_value_model",
+            "def freeze_moe_router",
+        )
         if name not in patched_text
     ]
     if missing:
         raise RuntimeError(f"Megatron-Bridge helper patch failed, missing: {missing}")
     print("VERL_PATCH_MEGATRON_BRIDGE_HELPERS: verified")
+
 
 def patch_model_provider(bridge_src: Path) -> None:
     path = bridge_src / "megatron" / "bridge" / "models" / "model_provider.py"
@@ -155,11 +168,12 @@ def patch_model_provider(bridge_src: Path) -> None:
 
     text = path.read_text()
     if "apply_overrides_and_finalize" not in text:
-        print(f"VERL_PATCH_MEGATRON_BRIDGE_PROVIDER_API: patching dynamic provider API into {path}")
+        print(
+            f"VERL_PATCH_MEGATRON_BRIDGE_PROVIDER_API: patching dynamic provider API into {path}"
+        )
         path.write_text(
             text
-            +
-            r"""
+            + r"""
 # VERL_DYNAMIC_APPLY_OVERRIDES_AND_FINALIZE
 def _verl_apply_overrides_and_finalize(self, dtype=None, overrides=None):
     import torch
@@ -184,24 +198,30 @@ ModelProviderMixin.apply_overrides_and_finalize = _verl_apply_overrides_and_fina
 """
         )
     else:
-        print(f"VERL_PATCH_MEGATRON_BRIDGE_PROVIDER_API: dynamic provider API already available in {path}")
+        print(
+            f"VERL_PATCH_MEGATRON_BRIDGE_PROVIDER_API: dynamic provider API already available in {path}"
+        )
 
     patched_text = path.read_text()
     if "apply_overrides_and_finalize" not in patched_text:
         raise RuntimeError("Megatron-Bridge provider API patch failed")
     print("VERL_PATCH_MEGATRON_BRIDGE_PROVIDER_API: verified")
 
-def patch_peft_utils(bridge_src: Path) -> None:
-        path = bridge_src / "megatron" / "bridge" / "peft" / "utils.py"
-        if not path.exists():
-            raise RuntimeError(f"Cannot locate Megatron-Bridge peft/utils.py at {path}")
 
-        text = path.read_text()
-        if not all(name in text for name in ("def create_peft_hook", "def load_peft_adapter_checkpoint")):
-            print(f"VERL_PATCH_MEGATRON_BRIDGE_PEFT_API: patching {path}")
-            path.write_text(
-                text
-                + r"""
+def patch_peft_utils(bridge_src: Path) -> None:
+    path = bridge_src / "megatron" / "bridge" / "peft" / "utils.py"
+    if not path.exists():
+        raise RuntimeError(f"Cannot locate Megatron-Bridge peft/utils.py at {path}")
+
+    text = path.read_text()
+    if not all(
+        name in text
+        for name in ("def create_peft_hook", "def load_peft_adapter_checkpoint")
+    ):
+        print(f"VERL_PATCH_MEGATRON_BRIDGE_PEFT_API: patching {path}")
+        path.write_text(
+            text
+            + r"""
 # VERL_PEFT_EXTERNAL_TRAINER_HELPERS
 def _verl_peft_ensure_model_list(model):
     return model if isinstance(model, list) else [model]
@@ -278,24 +298,25 @@ def load_peft_adapter_checkpoint(
 
         model_chunk.load_state_dict(loaded_state_dict[model_key], strict = strict)
 """
-            )
-        else:
-            print(f"VERL_PATCH_MEGATRON_BRIDGE_PEFT_API: already available in {path}")
+        )
+    else:
+        print(f"VERL_PATCH_MEGATRON_BRIDGE_PEFT_API: already available in {path}")
 
-        patched_text = path.read_text()
-        missing = [
-            name 
-            for name in ("def create_peft_hook", "def load_peft_adapter_checkpoint")
-            if name not in patched_text
-        ]
+    patched_text = path.read_text()
+    missing = [
+        name
+        for name in ("def create_peft_hook", "def load_peft_adapter_checkpoint")
+        if name not in patched_text
+    ]
 
-        if missing:
-            raise RuntimeError(f"Megatron-Bridge PEFT API patch failed, missing: {missing}")
-        print("VERL_PATCH_MEGATRON_BRIDGE_PEFT_API: verified")
+    if missing:
+        raise RuntimeError(f"Megatron-Bridge PEFT API patch failed, missing: {missing}")
+    print("VERL_PATCH_MEGATRON_BRIDGE_PEFT_API: verified")
+
 
 def patch_config_utils(bridge_src: Path) -> None:
     path = bridge_src / "megatron" / "bridge" / "training" / "utils" / "config_utils.py"
-    
+
     text = path.read_text()
     corrected = text.replace("wrap_with_ddp=true", "wrap_with_ddp=True")
     if corrected != text:
@@ -305,7 +326,7 @@ def patch_config_utils(bridge_src: Path) -> None:
         print(f"VERL_PATCH_MEGATRON_BRIDGE_CONFIG_API: patching {path}")
         path.write_text(
             text
-            +r"""
+            + r"""
 # VERL_DDP_CONFIG_HELPER
 def create_ddp_config(
     wrap_with_ddp=True,
@@ -340,7 +361,7 @@ def create_ddp_config(
         config.finalize()
     return config
 """
-    )
+        )
     else:
         print(f"VERL_PATCH_MEGATRON_BRIDGE_CONFIG_API: already available in {path}")
 
@@ -349,37 +370,55 @@ def create_ddp_config(
         raise RuntimeError("Megatron-Bridge config API patch failed")
     print("VERL_PATCH_MEGATRON_BRIDGE_CONFIG_API: verified")
 
+
 def silence_apex_probe_log(bridge_src: Path) -> None:
     path = bridge_src / "megatron" / "bridge" / "utils" / "import_utils.py"
     if not path.exists():
         print(f"VERL_PATCH_IMPORT_UTILS_LOGLEVEL: {path} not found, skipped")
         return
     text = path.read_text()
-    noisy = 'logger.info(f"Import of {symbol} from {module} failed with: {exceprion_text}")'
+    noisy = (
+        'logger.info(f"Import of {symbol} from {module} failed with: {exceprion_text}")'
+    )
     quiet = noisy.replace("logger.info", "logger.debug")
     if noisy in text:
         path.write_text(text.replace(noisy, quiet))
-        print(f"VERL_PATCH_IMPORT_UTILS_LOGLEVEL: downgraded apex probe log to DEBUG in {path}")
+        print(
+            f"VERL_PATCH_IMPORT_UTILS_LOGLEVEL: downgraded apex probe log to DEBUG in {path}"
+        )
     elif quiet in text:
         print("VERL_PATCH_IMPORT_UTILS_LOGLEVEL: already quiet")
     else:
-        print("VERL_PATCH_IMPORT_UTILS_LOGLEVEL: pattern not found (bridge version changed?), skipped")
+        print(
+            "VERL_PATCH_IMPORT_UTILS_LOGLEVEL: pattern not found (bridge version changed?), skipped"
+        )
+
 
 def verify_imports() -> None:
     try:
         import transformer_engine.pytorch as te
+
         print("Transformer Engine import ok:", te)
     except Exception as exc:
-        print("WARNING: transformer_engine.pytorch is not importable in this Ascend environment")
-        print("WARNING: Do not install the PyPI transformer-engine meta package here; it is CUDA/NVIDIA-oriented and breaks Megatron fallback.")
-        print("WARNING: If Megatron-Bridge fails during import, use a Ascend image/package that provides TE-compatible modules via MindSpeed, or add a local compatibility shim before importing Megatron-Bridge.")
+        print(
+            "WARNING: transformer_engine.pytorch is not importable in this Ascend environment"
+        )
+        print(
+            "WARNING: Do not install the PyPI transformer-engine meta package here; it is CUDA/NVIDIA-oriented and breaks Megatron fallback."
+        )
+        print(
+            "WARNING: If Megatron-Bridge fails during import, use a Ascend image/package that provides TE-compatible modules via MindSpeed, or add a local compatibility shim before importing Megatron-Bridge."
+        )
         print("WARNING: Original transformer_engine error:", repr(exc))
 
     from megatron.core import parallel_state  # noqa: F401 - verify import
     from mindspeed.megatron_adaptor import repatch  # noqa: F401 - activate MindSpeed patches
     from megatron.bridge import AutoBridge  # noqa: F401 - verify import
     from megatron.bridge.models.model_provider import ModelProviderMixin
-    from megatron.bridge.peft.utils import create_peft_hook, load_peft_adapter_checkpoint
+    from megatron.bridge.peft.utils import (
+        create_peft_hook,
+        load_peft_adapter_checkpoint,
+    )
     from megatron.bridge.training.utils.config_utils import create_ddp_config
     from megatron.bridge.training.utils.train_utils import (
         LinearForLastLayer,
@@ -387,10 +426,17 @@ def verify_imports() -> None:
         make_value_model,
     )
 
-    assert all(callable(symbol) for symbol in (
-        create_peft_hook, load_peft_adapter_checkpoint, create_ddp_config,
-        LinearForLastLayer, freeze_moe_router, make_value_model,
-    ))
+    assert all(
+        callable(symbol)
+        for symbol in (
+            create_peft_hook,
+            load_peft_adapter_checkpoint,
+            create_ddp_config,
+            LinearForLastLayer,
+            freeze_moe_router,
+            make_value_model,
+        )
+    )
 
     from verl.workers.engine import EngineRegistry
 
@@ -405,8 +451,11 @@ def verify_imports() -> None:
     print("Megatron-Bridge provider API ok")
     print("EngineRegistry", registry)
     assert "megatron" in registry.get("language_model", {}), registry
-    assert "npu" in registry["language_model"]["megatron"], registry["language_model"]["megatron"]
+    assert "npu" in registry["language_model"]["megatron"], registry["language_model"][
+        "megatron"
+    ]
     print("VERL megatron/npu engine registration ok")
+
 
 def main() -> int:
     bridge_src = resolve_bridge_src()
@@ -419,6 +468,7 @@ def main() -> int:
     verify_imports()
     print("ALL MEGATRON-BRIDGE COMPAT PATCHES APPLIED AND VERIFIED")
     return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

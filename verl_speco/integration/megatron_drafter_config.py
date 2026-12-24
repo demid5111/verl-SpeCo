@@ -1,16 +1,15 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any
 
 import torch.distributed as dist
 from omegaconf import DictConfig, OmegaConf
 from transformers import AutoConfig
 
 from verl.trainer.config import CheckpointConfig
-from verl.workers.config import (
-    HFModelConfig,
-    McoreEngineConfig,
-    McoreOptimizerConfig
-)
+from verl.workers.config import HFModelConfig, McoreEngineConfig, McoreOptimizerConfig
 from verl_speco.models.dspark import DSparkConfig
 
 
@@ -55,60 +54,35 @@ def _to_plain_dict(value: Any) -> dict[str, Any]:
     except (TypeError, ValueError):
         return {}
 
-def _non_null(
-    mapping,
-    key,
-    default
-):
+
+def _non_null(mapping, key, default):
     value = mapping.get(key, None)
     return default if value is None else value
 
+
 def _register_dspark_autoconfig():
     try:
-        AutoConfig.register(
-            DSparkConfig.model_type,
-            DSparkConfig,
-            exist_ok=True
-        )
+        AutoConfig.register(DSparkConfig.model_type, DSparkConfig, exist_ok=True)
     except TypeError:
         try:
-            AutoConfig.register(
-                DSparkConfig.model_type,
-                DSparkConfig
-            )
+            AutoConfig.register(DSparkConfig.model_type, DSparkConfig)
         except ValueError:
             pass
 
 
-def _validate_worker_topology(
-        config,
-        *,
-        training_group_world_size
-):
-    if not (
-        dist.is_available()
-        and dist.is_initialized()
-    ):
+def _validate_worker_topology(config, *, training_group_world_size):
+    if not (dist.is_available() and dist.is_initialized()):
         raise RuntimeError(
-            "Megatron drafter training requires "
-            "initialized torch.distributed"
+            "Megatron drafter training requires initialized torch.distributed"
         )
 
-    world_size = int(
-        dist.get_world_size()
-    )
+    world_size = int(dist.get_world_size())
 
-    rollout_tp = int(
-        config.rollout.tensor_model_parallel_size
-    )
+    rollout_tp = int(config.rollout.tensor_model_parallel_size)
 
-    rollout_dp = int(
-        config.rollout.data_parallel_size
-    )
+    rollout_dp = int(config.rollout.data_parallel_size)
 
-    rollout_pp = int(
-        config.rollout.pipeline_model_parallel_size
-    )
+    rollout_pp = int(config.rollout.pipeline_model_parallel_size)
 
     if rollout_dp != 1:
         raise NotImplementedError(
@@ -124,10 +98,7 @@ def _validate_worker_topology(
             f"got {rollout_pp}"
         )
 
-    if (
-        int(training_group_world_size)
-        != rollout_tp
-    ):
+    if int(training_group_world_size) != rollout_tp:
         raise RuntimeError(
             "Speco drafter training group must contain "
             "exactly the rollout TP ranks: "
@@ -135,10 +106,7 @@ def _validate_worker_topology(
             f"rollout_tp={rollout_tp}"
         )
 
-    if (
-        world_size
-        != int(training_group_world_size)
-    ):
+    if world_size != int(training_group_world_size):
         raise NotImplementedError(
             "Round 3 still uses the Round-2 "
             "WORLD==TP restriction. "
@@ -150,10 +118,8 @@ def _validate_worker_topology(
 
     return world_size
 
-def _validate_dspark_training_contract(
-    hf_config:DSparkConfig,
-    training_cfg
-):
+
+def _validate_dspark_training_contract(hf_config: DSparkConfig, training_cfg):
     if (
         str(
             getattr(
@@ -192,19 +158,16 @@ def _validate_dspark_training_contract(
 
     if loss_mode != "full_vocab":
         raise NotImplementedError(
-            "Round 3 Megatron DSpark supports "
-            "dspark_loss_mode=full_vocab only"
+            "Round 3 Megatron DSpark supports dspark_loss_mode=full_vocab only"
         )
 
-    confidence_loss_alpha = float(training_cfg.get("dspark_confidence_loss_alpha", 0.0) or 0.0)
-
-    markov_type = str(training_cfg.get("dspark_markov_head_type", "vanilla") or "vanilla").lower()
-
+    markov_type = str(
+        training_cfg.get("dspark_markov_head_type", "vanilla") or "vanilla"
+    ).lower()
 
     if markov_type != "vanilla":
         raise NotImplementedError(
-            "Round 3 supports only "
-            "dspark_markov_head_type=vanilla"
+            "Round 3 supports only dspark_markov_head_type=vanilla"
         )
 
     expected_rank = int(training_cfg.get("dspark_markov_rank", 256))
@@ -219,7 +182,9 @@ def _validate_dspark_training_contract(
             f"checkpoint={checkpoint_rank}"
         )
 
-    checkpoint_markov_type = str(getattr(hf_config, "markov_head_type", "vanilla") or "vanilla").lower()
+    checkpoint_markov_type = str(
+        getattr(hf_config, "markov_head_type", "vanilla") or "vanilla"
+    ).lower()
 
     if checkpoint_markov_type != markov_type:
         raise ValueError(
@@ -231,9 +196,8 @@ def _validate_dspark_training_contract(
 
     configured_hidden = training_cfg.get("dspark_hidden_size", None)
 
-    if (
-        configured_hidden is not None
-        and int(configured_hidden) != int(hf_config.hidden_size)
+    if configured_hidden is not None and int(configured_hidden) != int(
+        hf_config.hidden_size
     ):
         raise ValueError(
             f"dspark_hidden_size={configured_hidden} "
@@ -241,14 +205,10 @@ def _validate_dspark_training_contract(
             f"hidden_size={hf_config.hidden_size}"
         )
 
-    configured_intermediate = training_cfg.get(
-        "dspark_intermediate_size",
-        None
-    )
+    configured_intermediate = training_cfg.get("dspark_intermediate_size", None)
 
-    if (
-        configured_intermediate is not None
-        and int(configured_intermediate) != int(hf_config.intermediate_size)
+    if configured_intermediate is not None and int(configured_intermediate) != int(
+        hf_config.intermediate_size
     ):
         raise ValueError(
             "dspark intermediate_size does not match "
@@ -257,14 +217,10 @@ def _validate_dspark_training_contract(
             f"checkpoint={hf_config.intermediate_size}"
         )
 
-    configured_layers = training_cfg.get(
-        "dspark_num_hidden_layers",
-        None
-    )
+    configured_layers = training_cfg.get("dspark_num_hidden_layers", None)
 
-    if (
-        configured_layers is not None
-        and int(configured_layers) != int(hf_config.num_hidden_layers) 
+    if configured_layers is not None and int(configured_layers) != int(
+        hf_config.num_hidden_layers
     ):
         raise ValueError(
             "dspark_num_hidden_layers does not match "
@@ -280,13 +236,9 @@ def _validate_dspark_training_contract(
     configured_target_ids = training_cfg.get("dspark_target_layer_ids", None)
 
     if configured_target_ids is not None:
-        configured_target_ids = [
-            int(x) for x in configured_target_ids
-        ]
+        configured_target_ids = [int(x) for x in configured_target_ids]
 
-        if (
-            configured_target_ids != [int(x) for x in checkpoint_target_ids]
-        ):
+        if configured_target_ids != [int(x) for x in checkpoint_target_ids]:
             raise ValueError(
                 "dspark_target_layer_ids changes the "
                 "fc input contract and must match "
@@ -297,13 +249,8 @@ def _validate_dspark_training_contract(
 
     configured_target_layers = training_cfg.get("dspark_num_target_layers", None)
 
-    if (
-        configured_target_layers is not None
-        and checkpoint_target_ids
-        ):
-        if (
-            int(configured_target_layers) != len(checkpoint_target_ids)
-        ):
+    if configured_target_layers is not None and checkpoint_target_ids:
+        if int(configured_target_layers) != len(checkpoint_target_ids):
             raise ValueError(
                 "dspark_num_target_layers must match "
                 "checkpoint target_layer_ids: "
@@ -316,12 +263,12 @@ def _validate_dspark_training_contract(
     )
 
     configured_conf_with_markov = bool(
-        training_cfg.get("dspark_confidence_head_with_markov", checkpoint_conf_with_markov)
+        training_cfg.get(
+            "dspark_confidence_head_with_markov", checkpoint_conf_with_markov
+        )
     )
 
-    if bool(
-        getattr(hf_config, "enable_confidence_head", False)
-    ) and (
+    if bool(getattr(hf_config, "enable_confidence_head", False)) and (
         configured_conf_with_markov != checkpoint_conf_with_markov
     ):
         raise ValueError(
@@ -330,16 +277,12 @@ def _validate_dspark_training_contract(
             "must match the checkpoint"
         )
 
+
 def build_megatron_drafter_config(
-        config,
-        *,
-        training_group_world_size: int
+    config, *, training_group_world_size: int
 ) -> MegatronDrafterConfigBundle:
     world_size = _validate_worker_topology(
-        config,
-        training_group_world_size=(
-            training_group_world_size
-        )
+        config, training_group_world_size=(training_group_world_size)
     )
 
     training_cfg = config.rollout.drafter.training
@@ -356,10 +299,7 @@ def build_megatron_drafter_config(
     ).strip()
 
     if not drafter_model_path:
-        raise ValueError(
-            "Megatron DSpark requires "
-            "rollout.drafter.model_path"
-        )
+        raise ValueError("Megatron DSpark requires rollout.drafter.model_path")
 
     _register_dspark_autoconfig()
 
@@ -371,20 +311,14 @@ def build_megatron_drafter_config(
                 "trust_remote_code",
                 False,
             )
-            if config.get(
-                "model",
-                None
-            )
-            is not None else False
+            if config.get("model", None) is not None
+            else False
         ),
         enable_gradient_checkpointing=False,
-        use_remove_padding=False
+        use_remove_padding=False,
     )
 
-    if not isinstance(
-        model_config.hf_config,
-        DSparkConfig
-    ):
+    if not isinstance(model_config.hf_config, DSparkConfig):
         raise TypeError(
             "AutoConfig did not resolve the drafter "
             "checkpoint as DSparkConfig: "
@@ -394,21 +328,11 @@ def build_megatron_drafter_config(
             "Megatron-Bridge path is used."
         )
 
-    _validate_dspark_training_contract(
-        model_config.hf_config,
-        training_cfg
-    )
+    _validate_dspark_training_contract(model_config.hf_config, training_cfg)
 
-    configured_tp = megatron_cfg.get(
-        "tensor_model_parallel_size",
-        None
-    )
+    configured_tp = megatron_cfg.get("tensor_model_parallel_size", None)
 
-    tp_size = (
-        world_size
-        if configured_tp is None
-        else int(configured_tp)
-    )
+    tp_size = world_size if configured_tp is None else int(configured_tp)
 
     if tp_size != world_size:
         raise NotImplementedError(
@@ -418,197 +342,78 @@ def build_megatron_drafter_config(
             f"WORLD={world_size}"
         )
 
-    pp_size = int(
-        _non_null(megatron_cfg, "pipeline_model_parallel_size", 1)
-    )
+    pp_size = int(_non_null(megatron_cfg, "pipeline_model_parallel_size", 1))
 
-    cp_size = int(
-        _non_null(megatron_cfg, "context_parallel_size", 1)
-    )
+    cp_size = int(_non_null(megatron_cfg, "context_parallel_size", 1))
 
-    sequence_parallel = bool(
-        _non_null(megatron_cfg, "sequence_parallel", False)
-    )
+    sequence_parallel = bool(_non_null(megatron_cfg, "sequence_parallel", False))
 
-    if (
-        pp_size != 1 or cp_size != 1 or sequence_parallel
-    ):
+    if pp_size != 1 or cp_size != 1 or sequence_parallel:
         raise NotImplementedError(
             "Project preserves the following topology: "
             "PP=1, CP=1, sequence_parallel=False"
         )
 
     objective_overrides = {
-        "block_size": int(
-            training_cfg.get(
-                "dspark_block_size", 7
-            )
-        ),
-        "num_anchors" : int(training_cfg.get(
-            "dspark_num_anchors",
-            32
-            )
-        ),
-        "loss_decay_gamma": float(
-            training_cfg.get(
-                "dspark_loss_decay_gamma",
-                7.0
-            )
-        ),
-        "ce_loss_alpha": float(
-            training_cfg.get(
-                "dspark_ce_loss_alpha",
-                0.1
-            )
-        ),
-        "l1_loss_alpha": float(
-            training_cfg.get(
-                "dspark_l1_loss_alpha",
-                0.9
-            )
-        ),
-        "confidence_head_alpha": 0.0
+        "block_size": int(training_cfg.get("dspark_block_size", 7)),
+        "num_anchors": int(training_cfg.get("dspark_num_anchors", 32)),
+        "loss_decay_gamma": float(training_cfg.get("dspark_loss_decay_gamma", 7.0)),
+        "ce_loss_alpha": float(training_cfg.get("dspark_ce_loss_alpha", 0.1)),
+        "l1_loss_alpha": float(training_cfg.get("dspark_l1_loss_alpha", 0.9)),
+        "confidence_head_alpha": 0.0,
     }
 
     objective_overrides.update(
-        _to_plain_dict(
-            megatron_cfg.get(
-                "override_transformer_config",
-                None
-            )
-        )
+        _to_plain_dict(megatron_cfg.get("override_transformer_config", None))
     )
 
     engine_config = McoreEngineConfig(
         tensor_model_parallel_size=tp_size,
-
         expert_model_parallel_size=int(
-            _non_null(
-                megatron_cfg,
-                "expert_model_parallel_size",
-                1
-            )
+            _non_null(megatron_cfg, "expert_model_parallel_size", 1)
         ),
-
         expert_tensor_parallel_size=int(
-            _non_null(
-                megatron_cfg, "expert_tensor_parallel_size", 1
-            )
+            _non_null(megatron_cfg, "expert_tensor_parallel_size", 1)
         ),
-
         pipeline_model_parallel_size=pp_size,
-
         virtual_pipeline_model_parallel_size=(
-            megatron_cfg.get(
-                "virtual_pipeline_model_parallel_size",
-                None
-            )
+            megatron_cfg.get("virtual_pipeline_model_parallel_size", None)
         ),
-
         context_parallel_size=cp_size,
-        
         dynamic_context_parallel=False,
-
         sequence_parallel=sequence_parallel,
-
         use_distributed_optimizer=bool(
-            _non_null(
-                megatron_cfg,
-                "use_distributed_optimizer",
-                True
-            )
+            _non_null(megatron_cfg, "use_distributed_optimizer", True)
         ),
-
         use_dist_checkpointing=bool(
-            _non_null(
-                megatron_cfg,
-                "use_dist_checkpointing",
-                False
-            )
+            _non_null(megatron_cfg, "use_dist_checkpointing", False)
         ),
-
         override_ddp_config=_to_plain_dict(
-            megatron_cfg.get(
-                "override_ddp_config",
-                None
-            )
+            megatron_cfg.get("override_ddp_config", None)
         ),
-
         override_transformer_config=objective_overrides,
-
         override_mcore_model_config=(
-            _to_plain_dict(
-                megatron_cfg.get(
-                    "override_mcore_model_config",
-                    None
-                )
-            )
+            _to_plain_dict(megatron_cfg.get("override_mcore_model_config", None))
         ),
-
         use_mbridge=True,
         vanilla_mbridge=False,
         use_megatron_fsdp=False,
-
-        param_offload=bool(
-            _non_null(
-                megatron_cfg,
-                "param_offload",
-                False
-            )
-        ),
-
-        optimizer_offload=bool(
-            _non_null(
-                megatron_cfg,
-                "optimizer_offload",
-                False
-            )
-        ),
-
-        grad_offload=bool(
-            _non_null(
-                megatron_cfg,
-                "grad_offload",
-                False
-            )
-        ),
-
+        param_offload=bool(_non_null(megatron_cfg, "param_offload", False)),
+        optimizer_offload=bool(_non_null(megatron_cfg, "optimizer_offload", False)),
+        grad_offload=bool(_non_null(megatron_cfg, "grad_offload", False)),
         forward_only=False,
-
-        dtype=str(
-            _non_null(
-                megatron_cfg,
-                "dtype",
-                "bf16"
-            )
-        ),
-
+        dtype=str(_non_null(megatron_cfg, "dtype", "bf16")),
         use_dynamic_bsz=False,
         use_remove_padding=False,
-
-        seed=int(
-            _non_null(
-                megatron_cfg,
-                "seed",
-                42
-            )
-        )
+        seed=int(_non_null(megatron_cfg, "seed", 42)),
     )
 
     requested_optimizer = str(
-        _non_null(
-            optimizer_cfg,
-            "optimizer",
-            training_cfg.get(
-                "optimizer", "adamw"
-            )
-        )
+        _non_null(optimizer_cfg, "optimizer", training_cfg.get("optimizer", "adamw"))
         or "adam"
     ).lower()
 
-    if requested_optimizer not in {
-        "adamw", "adam"
-    }:
+    if requested_optimizer not in {"adamw", "adam"}:
         raise NotImplementedError(
             "Megatron drafter supports "
             "Adam/AdamW semantics only; "
@@ -619,9 +424,7 @@ def build_megatron_drafter_config(
         _non_null(
             optimizer_cfg,
             "lr_decay_style",
-            training_cfg.get(
-                "lr_scheduler_style", "constant"
-            )
+            training_cfg.get("lr_scheduler_style", "constant"),
         )
         or "constant"
     ).lower()
@@ -633,72 +436,28 @@ def build_megatron_drafter_config(
             "Megatron"
         )
 
-    if scheduler_style not in {
-        "constant",
-        "linear",
-        "cosine",
-        "inverse_square_root"
-    }:
-        raise ValueError(
-            "unsupported Megatron "
-            f"lr_decay_style={scheduler_style!r}"
-        )
+    if scheduler_style not in {"constant", "linear", "cosine", "inverse_square_root"}:
+        raise ValueError(f"unsupported Megatron lr_decay_style={scheduler_style!r}")
 
     betas_value = _non_null(
-        optimizer_cfg,
-        "betas",
-        training_cfg.get(
-            "adamw_betas",
-            [0.9, 0.95]
-        )
+        optimizer_cfg, "betas", training_cfg.get("adamw_betas", [0.9, 0.95])
     )
 
-    betas = tuple(
-        float(x) for x in betas_value
-    )
+    betas = tuple(float(x) for x in betas_value)
 
     if len(betas) != 2:
-        raise ValueError(
-            "Megatron AdamW betas must contain "
-            f"two values, got {betas!r}"
-
-        )
+        raise ValueError(f"Megatron AdamW betas must contain two values, got {betas!r}")
 
     optimizer_config = McoreOptimizerConfig(
         optimizer="adam",
-
-        lr=float(
-            _non_null(
-                optimizer_cfg,
-                "lr",
-                training_cfg.get(
-                    "lr",
-                    1e-5
-                )
-            )
-        ),
-
+        lr=float(_non_null(optimizer_cfg, "lr", training_cfg.get("lr", 1e-5))),
         weight_decay=float(
             _non_null(
-                optimizer_cfg,
-                "weight_decay",
-                training_cfg.get(
-                    "weight_decay",
-                    1e-2
-                )
+                optimizer_cfg, "weight_decay", training_cfg.get("weight_decay", 1e-2)
             )
         ),
-
         betas=betas,
-
-        clip_grad=float(
-            _non_null(
-                optimizer_cfg,
-                "clip_grad",
-                1.0
-            )
-        ),
-
+        clip_grad=float(_non_null(optimizer_cfg, "clip_grad", 1.0)),
         total_training_steps=int(
             _non_null(
                 optimizer_cfg,
@@ -706,80 +465,31 @@ def build_megatron_drafter_config(
                 1_000_000,
             )
         ),
-
         lr_warmup_steps_ratio=float(
-            _non_null(
-                optimizer_cfg,
-                "lr_warmup_steps_ratio",
-                0.0
-            )
+            _non_null(optimizer_cfg, "lr_warmup_steps_ratio", 0.0)
         ),
-
         lr_warmup_steps=int(
             _non_null(
-                optimizer_cfg,
-                "lr_warmup_steps",
-                training_cfg.get(
-                    "lr_warmup_steps",
-                    0
-                )
+                optimizer_cfg, "lr_warmup_steps", training_cfg.get("lr_warmup_steps", 0)
             )
         ),
-
-        lr_warmup_init=float(
-            _non_null(
-                optimizer_cfg,
-                "lr_warmup_init",
-                0.0
-            )
-        ),
-
+        lr_warmup_init=float(_non_null(optimizer_cfg, "lr_warmup_init", 0.0)),
         lr_decay_steps=(
             None
-            if optimizer_cfg.get(
-                "lr_decay_steps",
-                None
-            )
-            is None
-            else int(
-                optimizer_cfg["lr_decay_steps"]
-            )
+            if optimizer_cfg.get("lr_decay_steps", None) is None
+            else int(optimizer_cfg["lr_decay_steps"])
         ),
-
         lr_decay_style=scheduler_style,
-
-        min_lr=float(
-            _non_null(
-                optimizer_cfg,
-                "min_lr",
-                0.0
-            )
-        ),
-
+        min_lr=float(_non_null(optimizer_cfg, "min_lr", 0.0)),
         override_optimizer_config=(
-            _to_plain_dict(
-                optimizer_cfg.get(
-                    "override_optimizer_config",
-                    None
-                )
-            )
-            or None
-        )
+            _to_plain_dict(optimizer_cfg.get("override_optimizer_config", None)) or None
+        ),
     )
 
     if optimizer_config.total_training_steps <= 0:
-        raise ValueError(
-            "Megatron optimizer "
-            "total_training_steps must be positive"
-        )
+        raise ValueError("Megatron optimizer total_training_steps must be positive")
 
-    async_save = bool(
-        _non_null(
-            checkpoint_cfg,
-            "async_save",
-            False
-        )
-    )
+    async_save = bool(_non_null(checkpoint_cfg, "async_save", False))
 
     if async_save:
         raise NotImplementedError(
@@ -790,50 +500,22 @@ def build_megatron_drafter_config(
 
     checkpoint_config = CheckpointConfig(
         save_contents=list(
-        _non_null(
-            checkpoint_cfg,
-            "save_contents",
-                [
-                    "model",
-                    "optimizer",
-                    "extra"
-                ]
-            )
+            _non_null(checkpoint_cfg, "save_contents", ["model", "optimizer", "extra"])
         ),
-
         load_contents=list(
-            _non_null(
-                checkpoint_cfg,
-                "load_contents",
-                [
-                    "model",
-                    "optimizer",
-                    "extra"
-                ]
-            )
+            _non_null(checkpoint_cfg, "load_contents", ["model", "optimizer", "extra"])
         ),
-
         async_save=False,
-
-        strict=bool(
-            _non_null(
-                checkpoint_cfg,
-                "strict",
-                True
-            )
-        ),
-
-        save_lora_only=False
+        strict=bool(_non_null(checkpoint_cfg, "strict", True)),
+        save_lora_only=False,
     )
 
     return MegatronDrafterConfigBundle(
         model=model_config,
         engine=engine_config,
         optimizer=optimizer_config,
-        checkpoint=checkpoint_config
+        checkpoint=checkpoint_config,
     )
 
-__all__ = [
-    "MegatronDrafterConfigBundle",
-    "build_megatron_drafter_config"
-]
+
+__all__ = ["MegatronDrafterConfigBundle", "build_megatron_drafter_config"]

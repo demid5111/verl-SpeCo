@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -54,9 +57,7 @@ class DSparkModelProvider(GPTModelProvider):
                 f"TP={self.tensor_model_parallel_size}."
             )
         if not self.target_layer_ids:
-            raise ValueError(
-                "DSpark provider requires target_layer_ids."
-            )
+            raise ValueError("DSpark provider requires target_layer_ids.")
         if self.num_context_layers in (0, None):
             self.num_context_layers = len(self.target_layer_ids)
         if int(self.num_context_layers) != len(self.target_layer_ids):
@@ -64,7 +65,10 @@ class DSparkModelProvider(GPTModelProvider):
                 "num_context_layers must match len(target_layer_ids):"
                 f"{self.num_context_layers} vs {self.target_layer_ids}"
             )
-        if str(self.markov_head_type).lower() != "vanilla" and int(self.markov_rank) > 0:
+        if (
+            str(self.markov_head_type).lower() != "vanilla"
+            and int(self.markov_rank) > 0
+        ):
             raise NotImplementedError(
                 "MCore DSpark supports only markov_head_type='vanilla' yet."
             )
@@ -104,10 +108,12 @@ class DSparkModelProvider(GPTModelProvider):
             confidence_head_with_markov=self.confidence_head_with_markov,
             ce_loss_alpha=self.ce_loss_alpha,
             l1_loss_alpha=self.l1_loss_alpha,
-            loss_decay_gamma=self.loss_decay_gamma
+            loss_decay_gamma=self.loss_decay_gamma,
         )
 
-    def provide(self, pre_process=None, post_process=None, vp_stage=None) -> MCoreDSparkDraftModel:
+    def provide(
+        self, pre_process=None, post_process=None, vp_stage=None
+    ) -> MCoreDSparkDraftModel:
         pre_process = True if pre_process is None else pre_process
         post_process = True if post_process is None else post_process
 
@@ -122,7 +128,7 @@ class DSparkModelProvider(GPTModelProvider):
             self,
             pre_process=pre_process,
             post_process=post_process,
-            vp_stage=vp_stage
+            vp_stage=vp_stage,
         )
 
 

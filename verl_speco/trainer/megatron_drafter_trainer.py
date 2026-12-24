@@ -1,8 +1,10 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved.
+# SPDX-License-Identifier: Apache-2.0
+
 import fnmatch
 import logging
 import os
 import time
-import hashlib
 from typing import Any, Optional
 
 import torch
@@ -84,7 +86,9 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
             raise NotImplementedError("The implementation requires CP=1")
 
         if bool(self.megatron_engine_config.sequence_parallel):
-            raise NotImplementedError("The implementation requires sequence_parallel=False")
+            raise NotImplementedError(
+                "The implementation requires sequence_parallel=False"
+            )
 
         if dist.is_available() and dist.is_initialized():
             default_world = dist.get_world_size()
@@ -175,14 +179,18 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
                 self.engine.initialize()
 
                 if len(self.engine.module) != 1:
-                    raise RuntimeError("The implementation expects one Megatron model chunk")
+                    raise RuntimeError(
+                        "The implementation expects one Megatron model chunk"
+                    )
 
                 self.model = self.engine.module[0]
                 self.optimizer = self.engine.optimizer
                 self.lr_scheduler = self.engine.lr_scheduler
 
                 if self.engine.provider is None:
-                    raise RuntimeError("Megatron DSpark provider is missing after initialize()")
+                    raise RuntimeError(
+                        "Megatron DSpark provider is missing after initialize()"
+                    )
 
                 self.model_config = self.engine.provider.to_dspark_config()
 
@@ -190,7 +198,6 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
 
                 per_tensor_param, _ = self.engine.get_per_tensor_param()
 
-                rank = dist.get_rank() if dist.is_initialized() else 0
                 self._training_initialized = True
 
             self._ensure_target_lm_head()
@@ -258,25 +265,19 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
         return data
 
     async def training_step(
-        self,
-        step: int,
-        *,
-        min_sample_step=None,
-        max_sample_step=None
+        self, step: int, *, min_sample_step=None, max_sample_step=None
     ) -> bool:
         return await super().training_step(
-            step,
-            min_sample_step=min_sample_step,
-            max_sample_step=max_sample_step
+            step, min_sample_step=min_sample_step, max_sample_step=max_sample_step
         )
 
-    async def _training_step_on_batch(
+    async def _training_step_on_batch(  # mypy fails here
         self,
         batch: dict[str, torch.Tensor],
         step: int,
         *,
         accumulation_steps: int = 1,
-        accumulation_index: int = 0
+        accumulation_index: int = 0,
     ) -> bool:
         if accumulation_steps != 1 or accumulation_index != 0:
             raise NotImplementedError(
@@ -340,11 +341,7 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
                 elif isinstance(item, (int, float)):
                     loss_values.append(float(item))
 
-            loss_value = (
-                sum(loss_values) / len(loss_values)
-                if loss_values
-                else None
-            )
+            loss_value = sum(loss_values) / len(loss_values) if loss_values else None
 
             logger.info(
                 "[MegatronDSpark] rl_step=%s train_step=%s optimizer_step=%s "
@@ -367,7 +364,9 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
     def evaluate_drafter_quality(self) -> dict[str, float]:
         return {}
 
-    async def cleanup_training(self, clear_data: bool = True, *, keep_hot: bool = False):
+    async def cleanup_training(
+        self, clear_data: bool = True, *, keep_hot: bool = False
+    ):
         self._training_active = False
         self._last_cleanup_stage_timings = {}
         self._last_keep_hot_cache_trim_elapsed_sec = 0.0
@@ -381,10 +380,9 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
             self._training_initialized = self.engine is not None
 
             logger.warning(
-                "[MegatronDSpark] cleanup keep_hot=True "
-                "rank=%s engine_initialized=%s",
+                "[MegatronDSpark] cleanup keep_hot=True rank=%s engine_initialized=%s",
                 self.rank,
-                self.engine is not None
+                self.engine is not None,
             )
             return
 
@@ -457,7 +455,9 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
 
         draft_model = self.engine._unwrap_dspark_model(self.engine.module[0])
         trainable_names = {
-            name for name, parameter in draft_model.named_parameters() if parameter.requires_grad
+            name
+            for name, parameter in draft_model.named_parameters()
+            if parameter.requires_grad
         }
         if not trainable_names:
             logger.warning("Megatron DSpark has no trainable parameters to publish")
@@ -467,9 +467,7 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
 
         if float(training_cfg.get("dspark_confidence_loss_alpha", 0.0)) <= 0.0:
             trainable_names = {
-                name
-                for name in trainable_names
-                if "confidence_head." not in name
+                name for name in trainable_names if "confidence_head." not in name
             }
         patterns = training_cfg.get("publish_param_name_patterns", None)
         if isinstance(patterns, str):
