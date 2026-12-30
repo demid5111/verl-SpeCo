@@ -1,10 +1,6 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-import argparse
-import json
-import sys
-from pathlib import Path
 
 """Prepare a Megatron-only *view* a native DSpark checkpoint.
 
@@ -13,6 +9,11 @@ separate config.json with model_type="dspark" and symlinks to the same files.
 
 Create the view before Ray workers start: never rewrite the source in place.
 """
+
+import argparse
+import json
+import sys
+from pathlib import Path
 
 
 class DSparkCheckpointViewError(ValueError):

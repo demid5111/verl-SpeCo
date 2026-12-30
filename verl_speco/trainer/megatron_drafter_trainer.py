@@ -5,7 +5,7 @@ import fnmatch
 import logging
 import os
 import time
-from typing import Any, Optional
+from typing import Any, Optional, cast
 
 import torch
 import torch.distributed as dist
@@ -271,13 +271,15 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
             step, min_sample_step=min_sample_step, max_sample_step=max_sample_step
         )
 
-    async def _training_step_on_batch(  # mypy fails here
+    async def _training_step_on_batch(
         self,
         batch: dict[str, torch.Tensor],
         step: int,
         *,
         accumulation_steps: int = 1,
         accumulation_index: int = 0,
+        history_sample_ids: list[str] | None = None,
+        padding_batch: bool = False,
     ) -> bool:
         if accumulation_steps != 1 or accumulation_index != 0:
             raise NotImplementedError(
@@ -288,19 +290,45 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
             logger.debug("Megatron DSpark model is not active")
             return False
 
+        padding_ranks = int(padding_batch)
+        world_size = 1
+
+        if dist.is_initialized():
+            flag = torch.tensor(
+                padding_ranks,
+                dtype=torch.int32,
+                device=self.runtime_device,
+            )
+            dist.all_reduce(flag, op=dist.ReduceOp.SUM)
+            padding_ranks = int(flag.item())
+            world_size = dist.get_world_size()
+
+        if padding_ranks not in (0, world_size):
+            raise RuntimeError("Megatron TP ranks disagree on padding_batch")
+
+        if padding_ranks:
+            return False
+
         self._apply_pending_target_lm_head_weight()
         self._move_target_lm_head(self.runtime_device)
         self._bind_engine_target_head()
 
         data = self._to_engine_batch(batch)
 
+        coverage: list[int] | None = [] if history_sample_ids is not None else None
+        self.engine.active_sample_indices = coverage
+
         train_ts = time.time()
-        with self.engine.train_mode():
-            output = self.engine.train_batch(
-                data,
-                loss_function=self.engine.loss_function,
-            )
-            current_lr = self.engine.lr_scheduler_step()
+
+        try:
+            with self.engine.train_mode():
+                output = self.engine.train_batch(
+                    data,
+                    loss_function=self.engine.loss_function,
+                )
+                current_lr = self.engine.lr_scheduler_step()
+        finally:
+            self.engine.active_sample_indices = None
 
         self.record_training_timing(
             "timing_s/drafter_forward_backward_optimizer",
@@ -309,6 +337,27 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
         self.optimizer_steps_total += 1
         self.training_steps += 1
         self._training_metric_steps += 1
+
+        self._last_optimizer_valid_tokens = int(self.engine.last_valid_tokens)
+
+        sample_ids = cast(tuple[str, ...], batch.get("_speco_sample_ids", ()))
+        sample_count = int(batch.get("_speco_sample_count", 0) or 0)
+
+        if history_sample_ids is not None:
+            assert coverage is not None
+
+            if any(i < 0 or i >= len(sample_ids) for i in coverage):
+                raise IndexError("DSpark history sample coverage index out of range")
+
+            history_sample_ids.extend(sample_ids[i] for i in coverage)
+            sample_count = len(history_sample_ids)
+
+        successful_sample_ids = (
+            history_sample_ids if history_sample_ids is not None else sample_ids
+        )
+
+        self._training_sample_draws += sample_count
+        self._training_unique_sample_ids.update(successful_sample_ids)
 
         if self.engine.is_mp_src_rank_with_outputs() and output:
             metrics = output.get("metrics", {})
@@ -413,20 +462,38 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
         self.device_module.synchronize()
         self.device_module.empty_cache()
 
-    async def release_training_memory_after_activation(self, *, strict: bool = False):
+    async def release_training_memory_after_activation(
+        self, *, strict: bool = False, single_cache_reclaim: bool = False
+    ):
         self._training_active = False
+
+        if single_cache_reclaim:
+            logger.warning(
+                "single_cache_reclaim is not supported by MegatronEngine. "
+                "Using standard offload behavior."
+            )
 
         if self.engine is None:
             return
 
-        self._move_target_lm_head("cpu")
-        self.engine.clear_target_lm_head()
-        self.engine.to(
-            device="cpu",
-            model=self.engine.is_param_offload_enabled,
-            optimizer=self.engine.is_optimizer_offload_enabled,
-            grad=self.engine.is_param_offload_enabled,
-        )
+        try:
+            self._move_target_lm_head("cpu")
+            self.engine.clear_target_lm_head()
+            self.engine.to(
+                device="cpu",
+                model=self.engine.is_param_offload_enabled,
+                optimizer=self.engine.is_optimizer_offload_enabled,
+                grad=self.engine.is_param_offload_enabled,
+            )
+        except Exception as exc:
+            logger.warning(
+                "Drafter parking failed: strict=%s error=%s",
+                strict,
+                exc,
+            )
+            if strict:
+                raise
+        return True
 
     @staticmethod
     def _publish_dtype_from_config(value) -> Optional[torch.dtype]:
@@ -535,11 +602,15 @@ class MegatronDrafterTrainer(DrafterBaseTrainer):
         return result or None
 
     def save_checkpoint(
-        self,
-        step: int,
-        wait: bool = True,
+        self, step: int, wait: bool = True, defer_completion: bool = False
     ) -> dict[str, Any]:
         del wait
+
+        if defer_completion:
+            raise NotImplementedError(
+                "Deferred checkpoint completion is not supported "
+                "by MegatronDrafterTrainer."
+            )
 
         if not self.checkpoint_dir:
             return {"saved": False, "reason": "missing_checkpoint_dir"}

@@ -32,6 +32,7 @@ from verl_speco.backends.dspark_trainer_backend import DSparkTrainingModel
 from verl_speco.models.mcore.dspark import MCoreDSparkDraftModel
 from verl_speco.models.mcore.dspark_provider import DSparkModelProvider
 from verl_speco.ops.dspark_mcore_loss import dspark_loss
+from verl_speco.models.mcore import dspark_bridge  # noqa: F401
 
 logger = logging.getLogger(__name__)
 logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "INFO"))
@@ -47,6 +48,8 @@ class MegatronDSparkEngine(MegatronEngine):
 
         self._target_lm_head_weight: Optional[torch.Tensor] = None
         self._semantics_helpers: dict[int, DSparkModelProvider] = {}
+        self.active_sample_indices: list[int] | None = None
+        self.last_valid_tokens: float = 0.0
 
         self._validate_static_round2_topology()
 
@@ -463,6 +466,19 @@ class MegatronDSparkEngine(MegatronEngine):
 
         flat_weights = weight_mask.reshape(-1)
         active_mask = flat_weights > 0
+
+        self.last_valid_tokens = float(weight_mask.sum().item())
+
+        if self.active_sample_indices is not None:
+            active_blocks = (weight_mask > 0).any(dim=-1)
+
+            if document_ids is None:
+                indices = active_blocks.any(dim=-1).nonzero(as_tuple=True)[0]
+            else:
+                doc_ids = document_ids.gather(1, anchor_positions.clamp(0, seq_len - 1))
+                indices = torch.unique(doc_ids[active_blocks], sorted=True)
+
+            self.active_sample_indices.extend(indices.tolist())
 
         flat_hidden = draft_hidden.reshape(-1, draft_hidden.shape[-1])
         flat_target_hidden = aligned_target_hidden.reshape(

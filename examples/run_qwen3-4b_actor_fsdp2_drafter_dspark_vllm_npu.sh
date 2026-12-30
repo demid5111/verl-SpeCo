@@ -1,22 +1,31 @@
-set -x
-export ASCEND_HOME_PATH=/usr/local/Ascend/ascend-toolkit/latest
-export PYTHONPATH="$ASCEND_HOME_PATH/python/site-packages:$ASCEND_HOME_PATH/opp/built-in/op_impl/ai_core/tbe:$PYTHONPATH"
-export RAY_RuntimeEnv_vars="{\"PYTHONPATH\": \"$PYTHONPATH\"}"
+#!/usr/bin/env bash
+set -ex
+SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+ROOT_DIR=$( dirname -- $( dirname -- "${SCRIPT_DIR}" ))
 
-export HYDRA_FULL_ERROR=1
+# 1. CANN ===========================================================
+source /usr/local/Ascend/nnal/atb/set_env.sh
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+#====================================================================
 
+# 2.Experiment info =================================================
+PROJECT_NAME='verl_speco_grpo_qwen3_4b_actor_fsdp2_drafter_dspark_vllm_npu'
+EXP_NAME='fsdp_backend'
+DATA_PATH=$( dirname -- "${ROOT_DIR}" )/data
+#====================================================================
+
+# 3. Environment variables ==========================================
 export TRANSFORMERS_VERBOSITY=error
 export TRANSFORMERS_NO_ADVISORY_WARNINGS=1
-
+export HCCL_HOST_SOCKET_PORT_RANGE=60000-60050
+export HCCL_NPU_SOCKET_PORT_RANGE=61000-61050
+export TORCH_COMPILE_DISABLE=1
 export MALLOC_CONF="${MALLOC_CONF:-narenas:8,thp:never,metadata_thp:disabled,dirty_decay_ms:0,muzzy_decay_ms:0}"
 export SPECO_JEMALLOC_RECLAIM_MODE="${SPECO_JEMALLOC_RECLAIM_MODE:-purge}"
 export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-131072}"
-export RAY_CUSTOM_ENV_VARS=PYTHONPATH
-
-export MSC_CONFIG_DISABLE=1
-export STORAGE_CLIENT_MOCK=1
-
+export STREAMS_PER_DEVICE=32
+export HCCL_OP_EXPANSION_MOD=AIV
 case "${LD_PRELOAD:-}" in
     *libjemalloc*) ;;
     *)
@@ -27,22 +36,29 @@ case "${LD_PRELOAD:-}" in
         fi
         ;;
 esac
+#====================================================================
 
-PROJECT_NAME='verl_grpo_example_dspark_drafter'
-EXP_NAME='qwen3_4b_dspark_drafter_vllm_npu'
+# 4. Megatron-Brindge patch =========================================
+export PYTHONPATH="${ROOT_DIR}/Megatron-Bridge/src":"${PYTHONPATH}":"${ROOT_DIR}/Megatron-Bridge"
+export MEGATRON_BRIDGE_ROOT="${ROOT_DIR}/Megatron-Bridge/"
+PYTHONPATH="${ROOT_DIR}/Megatron-Bridge/src":"${ROOT_DIR}" python3 ${ROOT_DIR}/verl-SpeCo/patch/megatron_bridge_patch.py
+#====================================================================
 
+# 5. Models and data parameters =====================================
+MODEL_PATH="${DATA_PATH}/models/qwen3_4b"
+CKPTS_DIR="${DATA_PATH}/models/qwen3_4b/checkpoint"
+TRAIN_FILE="${DATA_PATH}/datasets/gsm8k/train.parquet"
+TEST_FILE="${DATA_PATH}/datasets/gsm8k/test.parquet"
+DRAFTER_PATH="${DATA_PATH}/models/qwen3-4b-drafter"
+#====================================================================
+
+# 6. Algorithm parameters ===========================================
 GEN_TP=2
 TRAIN_SP=2
 PPO_GPUS_PER_NODE=${SPECO_ACCELERATOR_COUNT:-4}
 RAY_NUM_CPUS=${SPECO_RAY_NUM_CPUS:-64}
 RAY_WORKER_SOFT_LIMIT=${SPECO_RAY_WORKER_SOFT_LIMIT:-4}
 
-DATA_PATH=""
-MODEL_PATH="${DATA_PATH}/models/qwen3_4b/qwen3_4b"
-CKPTS_DIR="${DATA_PATH}/models/qwen3_4b/checkpoint"
-TRAIN_FILE="${DATA_PATH}/datasets/gsm8k/train.parquet"
-TEST_FILE="${DATA_PATH}/datasets/gsm8k/test.parquet"
-DRAFTER_PATH="${DATA_PATH}/models/qwen3-4b-drafter"
 
 TRAIN_BATCH_SIZE=16
 MAX_PROMPT_LENGTH=512
@@ -63,6 +79,7 @@ DRAFTER_SAVE_FULL_CHECKPOINT=False
 NUM_SPECULATIVE_TOKENS=7
 
 DATA_FILTER_WORKERS=64
+#====================================================================
 
 PYTHONUNBUFFERED=1 python3 -m verl_speco.main --config-name=speco_v1_trainer \
     algorithm.adv_estimator=grpo \

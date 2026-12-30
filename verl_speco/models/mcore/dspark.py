@@ -113,7 +113,11 @@ class MCoreDFlashAttention(nn.Module):
         context_position_ids: torch.Tensor,
         *,
         dense_attention_mask: Optional[torch.Tensor] = None,
+        block_mask=None,
     ) -> torch.Tensor:
+        if block_mask is not None:
+            raise NotImplementedError("Megatron DSpark does not support block_mask.")
+
         bsz, draft_len, _ = draft_hidden.shape
         context_len = context_hidden.shape[1]
 
@@ -225,9 +229,12 @@ class MCoreDFlashLayer(nn.Module):
         context_hidden: torch.Tensor,
         draft_position_ids: torch.Tensor,
         context_position_ids: torch.Tensor,
-        *,
-        dense_attention_mask: Optional[torch.Tensor],
+        block_mask=None,
+        dense_attention_mask: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
+        if block_mask is not None:
+            raise NotImplementedError("Megatron DSpark does not support block_mask.")
+
         residual = draft_hidden
         x = self.input_layernorm(draft_hidden)
         x = self.self_attn(
@@ -420,7 +427,6 @@ class MCoreDSparkDraftModel(MegatronModule):
         context_feature: torch.Tensor,
         draft_position_ids: torch.Tensor,
         context_position_ids: torch.Tensor,
-        *,
         block_mask=None,
         dense_attention_mask: Optional[torch.Tensor] = None,
         noise_embedding: Optional[torch.Tensor] = None,

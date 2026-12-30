@@ -35,7 +35,7 @@ The current implementation supports synchronous online DSpark training with Qwen
 ## Block-scheme
 The following diagram illustrates the complete DSpark training cycle based on the verl-SpeCo overlay.
 
-![Block-scheme of the backend](images/megatron_backend_scheme.png)
+![Block-scheme of the backend](imgs/megatron_backend_scheme.png)
 
 The co-training process consists of the following stages:
 
@@ -62,15 +62,24 @@ Key idea: verl-SpeCo orchestrates a joint generation and training workflow in wh
 - The project supports only tensor-parallel sharding.
 
 
+## Results
+
+|   Model  |     Method    | Rollout acceleration, x | Step acceleration, x | Accuracy average, % | Accuracy peak, % |
+|----------|---------------|-------------------------|----------------------|---------------------|------------------|
+| Qwen3-4B | GRPO Baseline |            -            |            -         |        82.5         |       88.2       |
+|          |DSpark Megatron|           3.68          |         2.24         |        87.5         |       91.2       |
+| Qwen3-8B | GRPO Baseline |            -            |            -         |        77.4         |       83.8       |
+|          |DSpark Megatron|           5.12          |         2.84         |        80.4         |       87.1       |
+
 ## Installation
 Detailed instructions for installing the environment and the necessary dependencies can be found at the following location:
 ```
 verl-SpeCo/docs/instructions/installation.md
 ```
 
-For installation all project requirements use auto setup script:
+For installation all project requirements use Dockerfile for Ascend:
 ```
-verl-SpeCo/tools/setup_env.sh
+verl-SpeCo/docker/ascend/Dockerfile.ascend_9.0.0_a3
 ```
 
 

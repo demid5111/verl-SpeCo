@@ -1,21 +1,33 @@
-set -x
-set -euo pipefail
-set -x
+#!/usr/bin/env bash
+set -ex
+SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+ROOT_DIR=$( dirname -- $( dirname -- "${SCRIPT_DIR}" ))
 
+# 1. CANN ===========================================================
+source /usr/local/Ascend/nnal/atb/set_env.sh
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+#====================================================================
+
+# 2.Experiment info =================================================
+PROJECT_NAME='verl_speco_grpo_qwen3_4b_actor_megatron_drafter_dspark_vllm_npu'
+EXP_NAME='megatron_backend'
+DATA_PATH=$( dirname -- "${ROOT_DIR}" )/data
+#====================================================================
+
+
+
+# 3. Environment variables ==========================================
 export TRANSFORMERS_VERBOSITY=error
 export TRANSFORMERS_NO_ADVISORY_WARNINGS=1
-
 export HCCL_HOST_SOCKET_PORT_RANGE=60000-60050
 export HCCL_NPU_SOCKET_PORT_RANGE=61000-61050
 export TORCH_COMPILE_DISABLE=1
-
 export MALLOC_CONF="${MALLOC_CONF:-narenas:8,thp:never,metadata_thp:disabled,dirty_decay_ms:0,muzzy_decay_ms:0}"
 export SPECO_JEMALLOC_RECLAIM_MODE="${SPECO_JEMALLOC_RECLAIM_MODE:-purge}"
 export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
 export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-131072}"
 export STREAMS_PER_DEVICE=32
 export HCCL_OP_EXPANSION_MOD=AIV
-
 case "${LD_PRELOAD:-}" in
     *libjemalloc*) ;;
     *)
@@ -26,37 +38,44 @@ case "${LD_PRELOAD:-}" in
         fi
         ;;
 esac
+#====================================================================
 
-ROOT=""
-export PYTHONPATH="${ROOT}/Megatron-Bridge/src":"${PYTHONPATH}":"${ROOT}/Megatron-Bridge"
-export MEGATRON_BRIDGE_ROOT="${ROOT}/Megatron-Bridge/"
-PYTHONPATH="${ROOT}/Megatron-Bridge/src":"${ROOT}" python3 ${ROOT}/Verl/examples/grpo_trainer/megatron_bridge_patch.py || echo "[WARN] patcher verify_imports"
+# 4. Megatron-Brindge patch =========================================
+export PYTHONPATH="${ROOT_DIR}/Megatron-Bridge/src":"${PYTHONPATH}":"${ROOT_DIR}/Megatron-Bridge":"$(pwd)"
+export MEGATRON_BRIDGE_ROOT="${ROOT_DIR}/Megatron-Bridge/"
+PYTHONPATH="/home/Verl-speco/Megatron-LM:/home/Verl-speco/Megatron-Bridge/src:${PYTHONPATH}" python /home/Verl-speco/verl-SpeCo/patch/megatron_bridge_patch.py
+python3 ${ROOT_DIR}/verl-SpeCo/patch/megatron_bridge_patch.py
+export PYTHONPATH=/home/Verl-speco/Megatron-LM:$PYTHONPATH
+#====================================================================\
 
-PROJECT_NAME='verl_grpo_megatron_dspark'
-EXP_NAME='qwen3-4b_local_dspark_megatron'
+# 5. Models and data parameters =====================================
+MODEL_PATH="${DATA_PATH}/models/qwen3_4b"
+CKPTS_DIR="${DATA_PATH}/ckpts/qwen3_4b"
+TRAIN_FILE="${DATA_PATH}/datasets/gsm8k_parquet/train.parquet"
+TEST_FILE="${DATA_PATH}/datasets/gsm8k_parquet/test.parquet"
+DRAFTER_PATH="${DATA_PATH}/models/qwen3-4b-drafter"
+#====================================================================
 
+# 6. Drafter model parameters =======================================
+DRAFTER_VIEW=$(mktemp -d "${TMPDIR:-/tmp}/speco-dspark-megatron.XXXXXXXX")
+cleanup_dspark_megatron_view() {
+    rm -rf -- "${DRAFTER_VIEW}"
+}
+trap cleanup_dspark_megatron_view EXIT
+python3 "${ROOT_DIR}/verl-SpeCo/verl_speco/integration/dspark_checkpoint_view.py" \
+    --source "${DRAFTER_PATH}" \
+    --destination "${DRAFTER_VIEW}"
+
+
+#====================================================================
+
+# 7. Algorithm parameters ===========================================
 PPO_GPUS_PER_NODE=${SPECO_ACCELERATOR_COUNT:-8}
 GEN_TP=${GEN_TP:-8}
 ACTOR_TP=${SPECO_MEGATRON_TENSOR_PARALLEL_SIZE:-${PPO_GPUS_PER_NODE}}
 ACTOR_PP=${SPECO_MEGATRON_PIPELINE_PARALLEL_SIZE:-1}
 RAY_NUM_CPUS=${SPECO_RAY_NUM_CPUS:-64}
 RAY_WORKER_SOFT_LIMIT=${SPECO_RAY_WORKER_SOFT_LIMIT:-8}
-
-DATA_PATH=""
-MODEL_PATH="${DATA_PATH}/models/qwen3_4b/qwen3_4b"
-CKPTS_DIR="${DATA_PATH}/models/qwen3_4b/checkpoint"
-TRAIN_FILE="${DATA_PATH}/datasets/gsm8k/train.parquet"
-TEST_FILE="${DATA_PATH}/datasets/gsm8k/test.parquet"
-DRAFTER_PATH="${DATA_PATH}/models/qwen3-4b-drafter"
-
-DRAFTER_VIEW=$(mktemp -d "${TMPDIR:-/tmp}/speco-dspark-megatron.XXXXXXXX")
-cleanup_dspark_megatron_view() {
-    rm -rf -- "${DRAFTER_VIEW}"
-}
-trap cleanup_dspark_megatron_view EXIT
-python3 /home/verl-SpeCo/verl-SpeCo/verl_speco/integration/dspark_checkpoint_view.py \
-    --source "${DRAFTER_PATH}" \
-    --destination "${DRAFTER_VIEW}"
 
 TRAIN_BATCH_SIZE=16
 MAX_PROMPT_LENGTH=512
@@ -75,8 +94,8 @@ DRAFTER_TRAIN_INTERVAL=1
 DRAFTER_BATCH_SIZE=2
 DRAFTER_SAVE_FULL_CHECKPOINT=False
 NUM_SPECULATIVE_TOKENS=7
-
 DATA_FILTER_WORKERS=1
+#====================================================================
 
 PYTHONUNBUFFERED=1 python3 -m verl_speco.main --config-name=speco_v1_trainer \
     algorithm.adv_estimator=grpo \
@@ -95,13 +114,12 @@ PYTHONUNBUFFERED=1 python3 -m verl_speco.main --config-name=speco_v1_trainer \
     actor_rollout_ref.rollout.temperature=1 \
     actor_rollout_ref.model.path=${MODEL_PATH} \
     actor_rollout_ref.actor.optim.lr=1e-6 \
-    actor_rollout_ref.actor.ppo_mini_batch_size=${MINI_BATCH_SIZE} \
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=${MICRO_BATCH_SIZE_PER_GPU} \
     data.filter_overlong_prompts=True \
     data.filter_overlong_prompts_workers=${DATA_FILTER_WORKERS} \
     actor_rollout_ref.actor.use_dynamic_bsz=True \
     actor_rollout_ref.model.use_remove_padding=True \
-    actor_rollout_ref.actor.ppo_mini_batch_size=16 \
+    actor_rollout_ref.actor.ppo_mini_batch_size=${MINI_BATCH_SIZE} \
     actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=${MICRO_BATCH_SIZE_PER_GPU} \
     actor_rollout_ref.actor.use_kl_loss=True \
     actor_rollout_ref.actor.kl_loss_coef=0.001 \

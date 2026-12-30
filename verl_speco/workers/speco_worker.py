@@ -852,14 +852,11 @@ class SpecoWorker(Worker):
                 self.trainer._log_training_memory("replica_local_initialized")
         else:
             trainer_backend = build_trainer_backend(self.config, self.config.model)
-            trainer_config = self._replica_local_idle_trainer_config()
             self.trainer = DrafterBaseTrainer(
-                config=trainer_config,
+                config=self.config,
                 world_size=self.training_group_world_size,
                 rollout_dp_rank=self.replica_rank,
-                training_device_mesh=None,
-                training_process_group=self.training_process_group,
-                data_parallel_process_group=None,
+                training_device_mesh=self.training_device_mesh,
                 backend=trainer_backend,
             )
 

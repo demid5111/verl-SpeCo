@@ -22,19 +22,16 @@ if not hasattr(_auto_bridge, "SUPPORTED_HF_ARCHITECTURES"):
 if _DSPARK_ARCHITECTURE not in _auto_bridge.SUPPORTED_HF_ARCHITECTURES:
     _auto_bridge.SUPPORTED_HF_ARCHITECTURES += (_DSPARK_ARCHITECTURE,)
 
-if not hasattr(transformers, "Qwen3DSparkModel"):
+if not hasattr(transformers, _DSPARK_ARCHITECTURE):
 
     class Qwen3DSparkModel(Qwen3ForCausalLM):
         pass
 
-    transformers.Qwen3DSparkModel = Qwen3DSparkModel
-
-else:
-    Qwen3DSparkModel = transformers.Qwen3DSparkModel  # mypy fails here
+    setattr(transformers, _DSPARK_ARCHITECTURE, Qwen3DSparkModel)
 
 
 @MegatronModelBridge.register_bridge(
-    source=Qwen3DSparkModel,
+    source=getattr(transformers, _DSPARK_ARCHITECTURE),
     target=MCoreDSparkDraftModel,
     provider=DSparkModelProvider,
     model_type="dspark",
@@ -48,7 +45,9 @@ class DSparkModelBridge(MegatronModelBridge):
 
         provider.num_attention_heads = cfg.num_attention_heads
         provider.num_query_groups = cfg.num_key_value_heads
-        provider.kv_channels = cfg.head_dim
+        provider.kv_channels = getattr(cfg, "head_dim", None) or (
+            cfg.hidden_size // cfg.num_attention_heads
+        )
 
         provider.target_hidden_size = getattr(
             cfg, "target_hidden_size", getattr(cfg, "hidden_size")
