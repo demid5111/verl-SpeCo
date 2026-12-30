@@ -1,0 +1,54 @@
+# @package actor_rollout_ref.rollout.drafter.training
+megatron:
+  hf_model_path: null
+  tensor_model_parallel_size: null
+  pipeline_model_parallel_size: 1
+  virtual_pipeline_model_parallel_size: null
+  context_parallel_size: 1
+  sequence_parallel: false
+  expert_model_parallel_size: 1
+  expert_tensor_parallel_size: 1
+
+  dtype: bfloat16
+  seed: 42
+  use_distributed_optimizer: true
+  use_dist_checkpointing: false
+
+  use_mbridge: true
+  vanilla_mbridge: false
+
+  use_megatron_fsdp: false
+
+  use_dynamic_bsz: false
+  use_remove_padding: false
+
+  param_offload: false
+  optimizer_offload: false
+  grad_offload: false
+
+  override_transformer_config: {}
+  override_ddp_config: {}
+  override_mcore_model_config: {}
+
+  optimizer:
+    betas: null
+    clip_grad: 1.0
+    lr_warmup_steps_ratio: 0.0
+    lr_warmup_init: 0.0
+    min_lr: 0.0
+    override_optimizer_config: {}
+
+  checkpoint:
+    save_contents:
+      - model
+      - optimizer
+      - extra
+
+    load_contents:
+      - model
+      - optimizer
+      - extra
+
+    async_save: false
+
+    strict: true

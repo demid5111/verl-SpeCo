@@ -50,7 +50,7 @@ def _copy_overlay_configs(
     upstream_config: Path, composed_config_dir: Path, names: tuple[str, ...]
 ) -> None:
     shutil.copytree(upstream_config, composed_config_dir)
-    for config_name in names:
+    for config_name in dict.fromkeys((*names, "speco_megatron.yaml")):
         config_source = (CONFIG_DIR / config_name).read_text(encoding="utf-8")
         config_source = config_source.replace(
             "pkg://verl.trainer.config",

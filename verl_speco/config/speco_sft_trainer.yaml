@@ -4,6 +4,7 @@
 defaults:
   - sft_trainer_engine
   - speco_base
+  - speco_megatron
   - _self_
 
 hydra:

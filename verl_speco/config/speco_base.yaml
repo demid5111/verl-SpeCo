@@ -234,6 +234,7 @@ actor_rollout_ref:
 
       training:
         mode: online
+        engine: "fsdp"
         # Opt-in joint trajectory/branch old-logprob and one-use distillation.
         specopd:
           enable: false
