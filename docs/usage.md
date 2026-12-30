@@ -1,6 +1,6 @@
 # verl-SpeCo Usage Guide
 
-Last updated: 12/28/2026
+Last updated: 12/30/2026
 
 Use the version and runtime guidance below to install SpeCo and run online co-training or standalone drafter training. For the project overview and architecture, see the [README](../README.md).
 
@@ -36,6 +36,10 @@ The editable install exposes the `verl_speco` package without modifying
 `verl-speco-inspect-features` command-line entry points. Install the matching
 GPU or NPU rollout runtime separately; `verl-SpeCo` intentionally does not let
 pip replace accelerator-specific PyTorch, vLLM, SGLang, or vLLM-Ascend builds.
+
+For the opt-in Megatron DSpark backend on Ascend, see the
+[Megatron backend guide](megatron_backend.md) and its
+[installation instructions](instructions/installation.md).
 
 ### Docker Images
 

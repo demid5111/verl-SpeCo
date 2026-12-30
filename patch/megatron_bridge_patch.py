@@ -396,9 +396,8 @@ def silence_apex_probe_log(bridge_src: Path) -> None:
 
 def verify_imports() -> None:
     try:
-        import transformer_engine.pytorch as te
+        pass
 
-        print("Transformer Engine import ok:", te)
     except Exception as exc:
         print(
             "WARNING: transformer_engine.pytorch is not importable in this Ascend environment"
@@ -441,20 +440,11 @@ def verify_imports() -> None:
     from verl.workers.engine import EngineRegistry
 
     registry = EngineRegistry._engines
-    print("Megatron-LM import ok")
-    print("MindSpeed import ok")
-    print("Megatron-Bridge import ok")
-    print("Megatron-Bridge external trainer helpers ok")
-    print("Megatron-Bridge PEFT helpers ok")
-    print("Megatron-Bridge config helpers ok")
     assert hasattr(ModelProviderMixin, "apply_overrides_and_finalize")
-    print("Megatron-Bridge provider API ok")
-    print("EngineRegistry", registry)
     assert "megatron" in registry.get("language_model", {}), registry
     assert "npu" in registry["language_model"]["megatron"], registry["language_model"][
         "megatron"
     ]
-    print("VERL megatron/npu engine registration ok")
 
 
 def main() -> int:

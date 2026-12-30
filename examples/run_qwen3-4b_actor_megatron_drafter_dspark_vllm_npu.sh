@@ -40,13 +40,11 @@ case "${LD_PRELOAD:-}" in
 esac
 #====================================================================
 
-# 4. Megatron-Brindge patch =========================================
-export PYTHONPATH="${ROOT_DIR}/Megatron-Bridge/src":"${PYTHONPATH}":"${ROOT_DIR}/Megatron-Bridge":"$(pwd)"
+# 4. Megatron-Bridge patch ==========================================
+export PYTHONPATH="${ROOT_DIR}/Megatron-Bridge/src:${ROOT_DIR}/Megatron-Bridge:${ROOT_DIR}/verl-SpeCo:${PYTHONPATH}"
 export MEGATRON_BRIDGE_ROOT="${ROOT_DIR}/Megatron-Bridge/"
-PYTHONPATH="/home/Verl-speco/Megatron-LM:/home/Verl-speco/Megatron-Bridge/src:${PYTHONPATH}" python /home/Verl-speco/verl-SpeCo/patch/megatron_bridge_patch.py
-python3 ${ROOT_DIR}/verl-SpeCo/patch/megatron_bridge_patch.py
-export PYTHONPATH=/home/Verl-speco/Megatron-LM:$PYTHONPATH
-#====================================================================\
+python3 "${ROOT_DIR}/verl-SpeCo/patch/megatron_bridge_patch.py"
+#====================================================================
 
 # 5. Models and data parameters =====================================
 MODEL_PATH="${DATA_PATH}/models/qwen3_4b"

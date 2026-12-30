@@ -24,12 +24,12 @@ ${PIP} triton-ascend==3.2.2 --extra-index-url https://mirrors.huaweicloud.com/re
 ${PIP} attrs==24.2.0 --index-url https://mirrors.huaweicloud.com/repository/pypi/simple/
 ${PIP} pyyaml
 
-# ----------------------------------------------- Verl
+# ----------------------------------------------- verl
 
-echo "Install Verl"
+echo "Install verl"
 
 export GIT_SSL_NO_VERIFY=true
-cd ${ROOT_DIR}/Verl
+cd "${ROOT_DIR}/verl"
 ${PIP} -r requirements-npu.txt
 python -m pip install -e .
 ${PIP} tensorboard math_verify prefix_grouper

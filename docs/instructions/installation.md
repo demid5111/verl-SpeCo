@@ -1,6 +1,6 @@
 # verl-SpeCo with new backend installation guide
 
-Last updated: 12/24/2026
+Last updated: 12/30/2026
 
 
 1. Build the docker image:
@@ -29,11 +29,11 @@ docker run -dit \
 ```bash
 docker exec -it dspark-megatron bash
 ```
-1. Run baseline
+1. Run the FSDP baseline:
 ```bash
-bash verl-SpeCo/examples/run_qwen3-4b_actor_megatron_drafter_dspark_vllm_npu.sh
+bash verl-SpeCo/examples/run_qwen3-4b_actor_fsdp2_drafter_dspark_vllm_npu.sh
 ```
 1. Run DSpark Megatron:
 ```bash
-bash verl-SpeCo/examples/
+bash verl-SpeCo/examples/run_qwen3-4b_actor_megatron_drafter_dspark_vllm_npu.sh
 ```
